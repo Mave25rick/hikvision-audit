@@ -1,0 +1,97 @@
+<Window x:Class="VideoRetentionPro.Presentation.Views.ManualAnalysisEditorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Edición Manual de Análisis de Retención"
+        Width="800" Height="550"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display"
+        TextElement.FontFamily="{StaticResource DefaultFontFamily}"
+        TextElement.FontSize="{StaticResource FontSizeBody}"
+        Background="{StaticResource SurfaceBrush}">
+
+    <DockPanel Margin="{StaticResource PaddingLarge}">
+
+        <!-- Encabezado con información de tienda -->
+        <Border DockPanel.Dock="Top" Margin="0,0,0,10">
+            <TextBlock Text="{Binding StoreInfo}" 
+                       FontWeight="SemiBold" 
+                       FontSize="{StaticResource FontSizeSubtitle}" />
+        </Border>
+
+        <!-- Barra inferior con botones -->
+        <Border DockPanel.Dock="Bottom" Padding="0,12,0,0">
+            <Grid>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                    <Button Content="Agregar Canal" 
+                            Command="{Binding AddChannelCommand}" 
+                            Style="{StaticResource SecondaryButtonStyle}" 
+                            Margin="0,0,6,0" />
+
+                    <Button Content="Eliminar Canal" 
+                            Command="{Binding RemoveChannelCommand}" 
+                            IsEnabled="{Binding HasSelectedChannel}"
+                            Style="{StaticResource SecondaryButtonStyle}" 
+                            Margin="0,0,6,0" />
+
+                    <Button Content="Importar CSV" 
+                            Command="{Binding ImportCsvCommand}" 
+                            Style="{StaticResource SecondaryButtonStyle}" />
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Content="Guardar Cambios" 
+                            Command="{Binding SaveCommand}" 
+                            IsDefault="True"
+                            Style="{StaticResource PrimaryButtonStyle}" 
+                            Margin="0,0,8,0" />
+
+                    <Button Content="Cancelar" 
+                            Command="{Binding CancelCommand}" 
+                            IsCancel="True"
+                            Style="{StaticResource SecondaryButtonStyle}" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Tabla editable de canales -->
+        <DataGrid ItemsSource="{Binding Channels}"
+                  SelectedItem="{Binding SelectedChannel, Mode=TwoWay}"
+                  AutoGenerateColumns="False"
+                  IsReadOnly="False"
+                  CanUserAddRows="False"
+                  SelectionMode="Single">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="CH" Binding="{Binding ChannelNumber}" Width="50" />
+                <DataGridTextColumn Header="Nombre de Cámara" Binding="{Binding ChannelName}" Width="200" />
+                <DataGridTextColumn Header="Primer Clip" Binding="{Binding FirstClipDate, StringFormat='dd/MM/yyyy'}" Width="120" />
+                <!-- Columna Grabando con Selección Masiva en 1 clic en Header -->
+                <DataGridTemplateColumn Width="45" CanUserResize="False"
+                                        SortMemberPath="HasRecording"
+                                        HeaderStyle="{StaticResource DataGridCheckBoxHeaderStyle}"
+                                        CellStyle="{StaticResource DataGridCheckBoxCellStyle}">
+                    <DataGridTemplateColumn.HeaderTemplate>
+                        <DataTemplate>
+                            <CheckBox IsChecked="{Binding DataContext.AreAllChannelsRecording, RelativeSource={RelativeSource AncestorType=DataGrid}, Mode=TwoWay}"
+                                      IsThreeState="True"
+                                      HorizontalAlignment="Center"
+                                      VerticalAlignment="Center"
+                                      ToolTip="Marcar / Desmarcar todos los canales como grabando" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.HeaderTemplate>
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <CheckBox IsChecked="{Binding HasRecording, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" 
+                                      HorizontalAlignment="Center" 
+                                      VerticalAlignment="Center" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+
+                <DataGridTextColumn Header="Estado" Binding="{Binding Status}" Width="*" />
+            </DataGrid.Columns>
+        </DataGrid>
+
+    </DockPanel>
+</Window>

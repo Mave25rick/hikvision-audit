@@ -1,0 +1,406 @@
+<Window x:Class="VideoRetentionPro.Presentation.Views.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="clr-namespace:VideoRetentionPro.Presentation.Views"
+        Title="{Binding Title}"
+        Icon="/resources/icon.png"
+        MinWidth="1150" MinHeight="750"
+        Width="1400" Height="900"
+        WindowStartupLocation="CenterScreen"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display"
+        TextElement.FontFamily="{StaticResource DefaultFontFamily}"
+        TextElement.FontSize="{StaticResource FontSizeBody}"
+        Background="{StaticResource BackgroundBrush}">
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <!-- 1. Sidebar Lateral Izquierdo -->
+            <ColumnDefinition Width="260" />
+            <!-- 2. Área Principal de Contenido -->
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- ============================================================
+             SIDEBAR LATERAL CORPORATIVO
+             ============================================================ -->
+        <Border Grid.Column="0" 
+                Background="{StaticResource SidebarBackgroundBrush}"
+                BorderBrush="{StaticResource SidebarBorderBrush}"
+                BorderThickness="0,0,1,0">
+            <Border.Resources>
+                <!-- Forzar texto blanco por defecto en todo el Sidebar -->
+                <Style TargetType="TextBlock">
+                    <Setter Property="Foreground" Value="#FFFFFF" />
+                    <Setter Property="FontFamily" Value="{StaticResource DefaultFontFamily}" />
+                </Style>
+            </Border.Resources>
+            <Grid>
+                <Grid.RowDefinitions>
+                    <!-- Header: Marca e Identidad -->
+                    <RowDefinition Height="Auto" />
+                    <!-- Navegación: Módulos -->
+                    <RowDefinition Height="*" />
+                    <!-- Footer: Monitor Táctico de Red y BD -->
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <!-- HEADER SIDEBAR -->
+                <StackPanel Grid.Row="0" Margin="16,20,16,16">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Image Source="/resources/icon.png" 
+                               Width="38" Height="38" 
+                               RenderOptions.BitmapScalingMode="HighQuality"
+                               Margin="0,0,12,0" 
+                               VerticalAlignment="Center" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="VideoRetention Pro" 
+                                       FontWeight="Bold" 
+                                       FontSize="15.5" 
+                                       Foreground="#FFFFFF" />
+                            <TextBlock Text="v3.1 Enterprise" 
+                                       FontSize="11" 
+                                       FontWeight="Medium"
+                                       Foreground="{StaticResource SidebarTextSecondaryBrush}" 
+                                       Opacity="0.85" />
+                        </StackPanel>
+                    </StackPanel>
+                    <Border Height="1" 
+                            Background="{StaticResource SidebarHoverBrush}" 
+                            Margin="0,16,0,0" 
+                            Opacity="0.5" />
+                </StackPanel>
+
+                <!-- ITEMS DE NAVEGACIÓN -->
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False">
+                    <StackPanel Margin="0,4,0,10">
+                        
+                        <!-- Categoría: Operaciones -->
+                        <TextBlock Text="OPERACIONES" Style="{StaticResource SidebarCategoryHeaderStyle}" Foreground="{StaticResource SidebarTextSecondaryBrush}" />
+
+                        <!-- 1. Gestión de Tiendas -->
+                        <RadioButton Style="{StaticResource SidebarNavButtonStyle}"
+                                     IsChecked="{Binding SelectedTabIndex, Converter={StaticResource TabIndexToBooleanConverter}, ConverterParameter=0, Mode=TwoWay}">
+                            <Grid HorizontalAlignment="Stretch">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Path Grid.Column="0" 
+                                      Data="{StaticResource IconStores}" 
+                                      Fill="#FFFFFF"
+                                      Width="18" Height="18" 
+                                      Stretch="Uniform" 
+                                      Margin="0,0,12,0" 
+                                      VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="Gestión de Tiendas" Foreground="#FFFFFF" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Border Background="{StaticResource BadgeNeutralBgBrush}" 
+                                            CornerRadius="{StaticResource CornerPill}" 
+                                            Padding="7,2" 
+                                            Margin="4,0,0,0"
+                                            Visibility="{Binding TotalStores, Converter={StaticResource CountToVisibilityConverter}}">
+                                        <TextBlock Text="{Binding TotalStores}" 
+                                                   FontSize="11" 
+                                                   FontWeight="SemiBold" 
+                                                   Foreground="{StaticResource BadgeNeutralTextBrush}" />
+                                    </Border>
+                                    <Border Background="{StaticResource BadgeAlertBgBrush}" 
+                                            CornerRadius="{StaticResource CornerPill}" 
+                                            Padding="7,2" 
+                                            Margin="4,0,0,0"
+                                            Visibility="{Binding HasOfflineStores, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                            ToolTip="Grabadores desconectados">
+                                        <TextBlock Text="{Binding OfflineStores}" 
+                                                   FontSize="11" 
+                                                   FontWeight="Bold" 
+                                                   Foreground="White" />
+                                    </Border>
+                                </StackPanel>
+                            </Grid>
+                        </RadioButton>
+
+                        <!-- 2. Análisis de Retención -->
+                        <RadioButton Style="{StaticResource SidebarNavButtonStyle}"
+                                     IsChecked="{Binding SelectedTabIndex, Converter={StaticResource TabIndexToBooleanConverter}, ConverterParameter=1, Mode=TwoWay}">
+                            <Grid HorizontalAlignment="Stretch">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Path Grid.Column="0" 
+                                      Data="{StaticResource IconRetention}" 
+                                      Fill="#FFFFFF"
+                                      Width="18" Height="18" 
+                                      Stretch="Uniform" 
+                                      Margin="0,0,12,0" 
+                                      VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="Análisis de Retención" Foreground="#FFFFFF" VerticalAlignment="Center" />
+                            </Grid>
+                        </RadioButton>
+
+                        <!-- 3. Revisión de Auditoría -->
+                        <RadioButton Style="{StaticResource SidebarNavButtonStyle}"
+                                     IsChecked="{Binding SelectedTabIndex, Converter={StaticResource TabIndexToBooleanConverter}, ConverterParameter=2, Mode=TwoWay}">
+                            <Grid HorizontalAlignment="Stretch">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Path Grid.Column="0" 
+                                      Data="{StaticResource IconAudit}" 
+                                      Fill="#FFFFFF"
+                                      Width="18" Height="18" 
+                                      Stretch="Uniform" 
+                                      Margin="0,0,12,0" 
+                                      VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="Revisión Auditoría" Foreground="#FFFFFF" VerticalAlignment="Center" />
+                                <Border Grid.Column="2" 
+                                        Background="{StaticResource BadgeWarningBgBrush}" 
+                                        CornerRadius="{StaticResource CornerPill}" 
+                                        Padding="7,2" 
+                                        Margin="4,0,0,0"
+                                        Visibility="{Binding HasPendingReviews, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                        ToolTip="Análisis pendientes de revisión">
+                                    <TextBlock Text="{Binding PendingReviewsCount}" 
+                                               FontSize="11" 
+                                               FontWeight="Bold" 
+                                               Foreground="White" />
+                                </Border>
+                            </Grid>
+                        </RadioButton>
+
+                        <!-- 4. Históricos Consolidados -->
+                        <RadioButton Style="{StaticResource SidebarNavButtonStyle}"
+                                     IsChecked="{Binding SelectedTabIndex, Converter={StaticResource TabIndexToBooleanConverter}, ConverterParameter=3, Mode=TwoWay}">
+                            <Grid HorizontalAlignment="Stretch">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Path Grid.Column="0" 
+                                      Data="{StaticResource IconReport}" 
+                                      Fill="#FFFFFF"
+                                      Width="18" Height="18" 
+                                      Stretch="Uniform" 
+                                      Margin="0,0,12,0" 
+                                      VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="Históricos Consolidados" Foreground="#FFFFFF" VerticalAlignment="Center" />
+                            </Grid>
+                        </RadioButton>
+
+                        <!-- 5. Inventario de Dispositivos -->
+                        <RadioButton Style="{StaticResource SidebarNavButtonStyle}"
+                                     IsChecked="{Binding SelectedTabIndex, Converter={StaticResource TabIndexToBooleanConverter}, ConverterParameter=4, Mode=TwoWay}">
+                            <Grid HorizontalAlignment="Stretch">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Path Grid.Column="0" 
+                                      Data="{StaticResource IconInventory}" 
+                                      Fill="#FFFFFF"
+                                      Width="18" Height="18" 
+                                      Stretch="Uniform" 
+                                      Margin="0,0,12,0" 
+                                      VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="Inventario Equipos" Foreground="#FFFFFF" VerticalAlignment="Center" />
+                            </Grid>
+                        </RadioButton>
+
+                        <!-- 6. Salud / Alertas -->
+                        <RadioButton Style="{StaticResource SidebarNavButtonStyle}"
+                                     IsChecked="{Binding SelectedTabIndex, Converter={StaticResource TabIndexToBooleanConverter}, ConverterParameter=5, Mode=TwoWay}">
+                            <Grid HorizontalAlignment="Stretch">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Path Grid.Column="0" 
+                                      Data="{StaticResource IconHealth}" 
+                                      Fill="#FFFFFF"
+                                      Width="18" Height="18" 
+                                      Stretch="Uniform" 
+                                      Margin="0,0,12,0" 
+                                      VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="Salud / Alertas" Foreground="#FFFFFF" VerticalAlignment="Center" />
+                                <Border Grid.Column="2" 
+                                        Background="{StaticResource BadgeAlertBgBrush}" 
+                                        CornerRadius="{StaticResource CornerPill}" 
+                                        Padding="7,2" 
+                                        Margin="4,0,0,0"
+                                        Visibility="{Binding HasAlerts, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                        ToolTip="Alertas del sistema activas">
+                                    <TextBlock Text="{Binding AlertsCount}" 
+                                               FontSize="11" 
+                                               FontWeight="Bold" 
+                                               Foreground="White" />
+                                </Border>
+                            </Grid>
+                        </RadioButton>
+
+                        <!-- 7. Usuarios y Accesos -->
+                        <RadioButton Style="{StaticResource SidebarNavButtonStyle}"
+                                     IsChecked="{Binding SelectedTabIndex, Converter={StaticResource TabIndexToBooleanConverter}, ConverterParameter=6, Mode=TwoWay}">
+                            <Grid HorizontalAlignment="Stretch">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Path Grid.Column="0" 
+                                      Data="{StaticResource IconUsers}" 
+                                      Fill="#FFFFFF"
+                                      Width="18" Height="18" 
+                                      Stretch="Uniform" 
+                                      Margin="0,0,12,0" 
+                                      VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="Usuarios y Accesos" Foreground="#FFFFFF" VerticalAlignment="Center" />
+                                <Border Grid.Column="2" 
+                                        Background="{StaticResource BadgeAlertBgBrush}" 
+                                        CornerRadius="{StaticResource CornerPill}" 
+                                        Padding="7,2" 
+                                        Margin="4,0,0,0"
+                                        Visibility="{Binding NvrUsersVM.HasAlerts, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                        ToolTip="Alertas de cuentas no autorizadas">
+                                    <TextBlock Text="{Binding NvrUsersVM.SecurityAlertsCount}" 
+                                               FontSize="11" 
+                                               FontWeight="Bold" 
+                                               Foreground="White" />
+                                </Border>
+                            </Grid>
+                        </RadioButton>
+
+                        <!-- Categoría: Sistema -->
+                        <TextBlock Text="SISTEMA" Style="{StaticResource SidebarCategoryHeaderStyle}" Foreground="{StaticResource SidebarTextSecondaryBrush}" Margin="16,18,16,4" />
+
+                        <!-- 8. Configuración -->
+                        <RadioButton Style="{StaticResource SidebarNavButtonStyle}"
+                                     IsChecked="{Binding SelectedTabIndex, Converter={StaticResource TabIndexToBooleanConverter}, ConverterParameter=7, Mode=TwoWay}">
+                            <Grid HorizontalAlignment="Stretch">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Path Grid.Column="0" 
+                                      Data="{StaticResource IconSettings}" 
+                                      Fill="#FFFFFF"
+                                      Width="18" Height="18" 
+                                      Stretch="Uniform" 
+                                      Margin="0,0,12,0" 
+                                      VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="Configuración" Foreground="#FFFFFF" VerticalAlignment="Center" />
+                            </Grid>
+                        </RadioButton>
+
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- FOOTER SIDEBAR (ESTADO TÁCTICO INTEGRADO) -->
+                <Border Grid.Row="2" 
+                        Background="{StaticResource SidebarSurfaceBrush}" 
+                        Padding="14,14" 
+                        BorderBrush="{StaticResource SidebarHoverBrush}" 
+                        BorderThickness="0,1,0,0">
+                    <StackPanel>
+                        <!-- Motor de Auditoría -->
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                            <Ellipse Width="8" Height="8" 
+                                     Fill="{StaticResource SuccessBrush}" 
+                                     Margin="0,0,10,0" 
+                                     VerticalAlignment="Center" />
+                            <TextBlock Text="Motor de Auditoría Activo" 
+                                       FontSize="12" 
+                                       Foreground="{StaticResource SidebarTextSecondaryBrush}" />
+                        </StackPanel>
+
+                        <!-- Estado de Red NVR -->
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                            <Ellipse Width="8" Height="8" 
+                                     Fill="{StaticResource SuccessBrush}" 
+                                     Margin="0,0,10,0" 
+                                     VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding NetworkStatusSummary}" 
+                                       FontSize="12" 
+                                       Foreground="{StaticResource SidebarTextSecondaryBrush}" />
+                        </StackPanel>
+
+                        <!-- Estado Base de Datos -->
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse Width="8" Height="8" 
+                                     Fill="{StaticResource InfoBrush}" 
+                                     Margin="0,0,10,0" 
+                                     VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding DatabaseStatusText}" 
+                                       FontSize="12" 
+                                       Foreground="{StaticResource SidebarTextSecondaryBrush}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+            </Grid>
+        </Border>
+
+        <!-- ============================================================
+             ÁREA PRINCIPAL DE CONTENIDO (100% ALTURA ÚTIL)
+             ============================================================ -->
+        <Grid Grid.Column="1">
+            <!-- VISTAS DE CONTENIDO (TabControl con Header Oculto para Retención de Estado) -->
+            <TabControl SelectedIndex="{Binding SelectedTabIndex, Mode=TwoWay}"
+                        BorderThickness="0"
+                        Padding="0"
+                        Background="{StaticResource BackgroundBrush}">
+                <TabControl.ItemContainerStyle>
+                    <Style TargetType="TabItem">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                    </Style>
+                </TabControl.ItemContainerStyle>
+
+                <!-- ====== 1. Pestaña: Gestión de Tiendas ====== -->
+                <TabItem>
+                    <views:StoreManagementView DataContext="{Binding StoreManagementVM}" />
+                </TabItem>
+
+                <!-- ====== 2. Pestaña: Análisis de Retención ====== -->
+                <TabItem>
+                    <views:AnalysisView DataContext="{Binding AnalysisVM}" />
+                </TabItem>
+
+                <!-- ====== 3. Pestaña: Revisión de Análisis ====== -->
+                <TabItem>
+                    <views:AnalysisReviewView DataContext="{Binding AnalysisReviewVM}" />
+                </TabItem>
+
+                <!-- ====== 4. Pestaña: Históricos Consolidados ====== -->
+                <TabItem>
+                    <views:ConsolidatedReportsView DataContext="{Binding ConsolidatedReportsVM}" />
+                </TabItem>
+
+                <!-- ====== 5. Pestaña: Inventario ====== -->
+                <TabItem>
+                    <views:InventoryView DataContext="{Binding InventoryVM}" />
+                </TabItem>
+
+                <!-- ====== 6. Pestaña: Salud / Alertas ====== -->
+                <TabItem>
+                    <views:HealthView DataContext="{Binding HealthVM}" />
+                </TabItem>
+
+                <!-- ====== 7. Pestaña: Usuarios y Accesos ====== -->
+                <TabItem>
+                    <views:NvrUsersView DataContext="{Binding NvrUsersVM}" />
+                </TabItem>
+
+                <!-- ====== 8. Pestaña: Configuración ====== -->
+                <TabItem>
+                    <views:SettingsView DataContext="{Binding SettingsVM}" />
+                </TabItem>
+
+            </TabControl>
+
+        </Grid>
+    </Grid>
+</Window>

@@ -1,0 +1,53 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using VideoRetentionPro.Application.Configuration;
+using VideoRetentionPro.AuditWorker;
+using VideoRetentionPro.Domain.Interfaces;
+using VideoRetentionPro.Domain.ValueObjects;
+using VideoRetentionPro.Infrastructure.Hikvision.Client;
+using VideoRetentionPro.Infrastructure.Hikvision.Parsing;
+using VideoRetentionPro.Infrastructure.Hikvision.Search;
+using VideoRetentionPro.Infrastructure.Persistence;
+
+var builder = Host.CreateApplicationBuilder(args);
+
+// Habilitar ejecución nativa como Servicio de Windows (o consola si se corre manualmente)
+builder.Services.AddWindowsService(options =>
+{
+    options.ServiceName = "VideoRetentionAuditService";
+});
+
+// Registrar contexto de base de datos con SQL Server
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection") 
+    ?? "Server=localhost;Database=HkDB;Trusted_Connection=True;TrustServerCertificate=True";
+
+builder.Services.AddDbContext<RetentionContext>(options =>
+    options.UseSqlServer(connectionString));
+
+// Configuración general
+builder.Services.AddSingleton(new AppSettings());
+builder.Services.AddSingleton<AppSettingsManager>();
+
+// Infraestructura Hikvision (Cliente, estrategias de búsqueda y parsers ISAPI)
+builder.Services.AddSingleton<HikvisionXmlParser>();
+builder.Services.AddSingleton<IHikvisionSearchService, HikvisionSearchService>();
+builder.Services.AddSingleton<ISearchStrategy, WideRangeSearchStrategy>();
+builder.Services.AddSingleton<ISearchStrategy, BinarySearchStrategy>();
+builder.Services.AddSingleton<ISearchStrategy, MonthlySearchStrategy>();
+builder.Services.AddSingleton<IHikvisionApiService, HikvisionApiService>();
+
+// Registrar el servicio de auditoría en segundo plano autónomo 24/7
+builder.Services.AddHostedService<AuditWorkerService>();
+
+var host = builder.Build();
+
+// Verificar y aplicar migraciones pendientes de base de datos automáticamente
+using (var scope = host.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<RetentionContext>();
+    await db.Database.MigrateAsync();
+}
+
+await host.RunAsync();

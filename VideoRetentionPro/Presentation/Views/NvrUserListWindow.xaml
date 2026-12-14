@@ -1,0 +1,106 @@
+<Window x:Class="VideoRetentionPro.Presentation.Views.NvrUserListWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{Binding WindowTitle}"
+        Width="750" Height="500"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display"
+        TextElement.FontFamily="{StaticResource DefaultFontFamily}"
+        TextElement.FontSize="{StaticResource FontSizeBody}"
+        Background="{StaticResource SurfaceBrush}">
+
+    <DockPanel Margin="{StaticResource PaddingLarge}">
+
+        <!-- Barra Inferior de Estado y Botón de Refresco -->
+        <Border DockPanel.Dock="Bottom" 
+                BorderThickness="0,1,0,0" 
+                BorderBrush="{StaticResource BorderBrush}" 
+                Padding="0,10,0,0" 
+                Margin="0,10,0,0">
+            <Grid>
+                <TextBlock Text="{Binding StatusText}" 
+                           VerticalAlignment="Center" 
+                           Style="{StaticResource SecondaryTextStyle}" />
+
+                <Button Content="Actualizar" 
+                        Command="{Binding RefreshDataCommand}" 
+                        HorizontalAlignment="Right"
+                        Style="{StaticResource SecondaryButtonStyle}" />
+            </Grid>
+        </Border>
+
+        <!-- TabControl con las 3 Vistas -->
+        <TabControl SelectedIndex="{Binding SelectedTabIndex, Mode=TwoWay}"
+                    Background="{StaticResource BackgroundBrush}">
+
+            <!-- 1. Usuarios Configurados -->
+            <TabItem Header="Usuarios">
+                <DataGrid ItemsSource="{Binding Users}"
+                          AutoGenerateColumns="False"
+                          IsReadOnly="True"
+                          SelectionMode="Single">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="ID" Binding="{Binding Id}" Width="60" />
+                        <DataGridTextColumn Header="Usuario" Binding="{Binding UserName}" Width="200" />
+                        <DataGridTextColumn Header="Nivel de Acceso" Binding="{Binding UserLevel}" Width="*" />
+                        <DataGridTextColumn Header="Prioridad" Binding="{Binding Priority}" Width="100" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </TabItem>
+
+            <!-- 2. Sesiones Activas -->
+            <TabItem Header="Sesiones Activas">
+                <DataGrid ItemsSource="{Binding Sessions}"
+                          AutoGenerateColumns="False"
+                          IsReadOnly="True"
+                          SelectionMode="Single">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="ID" Binding="{Binding Id}" Width="60" />
+                        <DataGridTextColumn Header="Usuario" Binding="{Binding UserName}" Width="180" />
+                        <DataGridTextColumn Header="IP Conectada" Binding="{Binding IpAddress}" Width="160" />
+                        <DataGridTextColumn Header="Nivel" Binding="{Binding UserLevel}" Width="140" />
+                        <DataGridTextColumn Header="Inicio Sesión" Binding="{Binding FormattedLoginTime}" Width="*" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </TabItem>
+
+            <!-- 3. Almacenamiento (Discos) -->
+            <TabItem Header="Almacenamiento (HDD)">
+                <DataGrid ItemsSource="{Binding Disks}"
+                          AutoGenerateColumns="False"
+                          IsReadOnly="True"
+                          SelectionMode="Single">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="ID" Binding="{Binding Id}" Width="50" />
+                        <DataGridTextColumn Header="Nombre" Binding="{Binding Name}" Width="120" />
+                        <DataGridTextColumn Header="Tipo" Binding="{Binding HddType}" Width="80" />
+                        <DataGridTextColumn Header="Capacidad (GB)" Binding="{Binding CapacityGb, StringFormat='{}{0:F1} GB'}" Width="120" />
+                        <DataGridTextColumn Header="Libre (GB)" Binding="{Binding FreeSpaceGb, StringFormat='{}{0:F1} GB'}" Width="110" />
+                        <DataGridTextColumn Header="Uso %" Binding="{Binding UsedPercent, StringFormat='{}{0:F1}%'}" Width="80" />
+                        <DataGridTextColumn Header="Estado" Binding="{Binding Status}" Width="*" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </TabItem>
+
+            <!-- 4. Historial de Inicios de Sesión (Logs) -->
+            <TabItem Header="Logs de Conexión">
+                <DataGrid ItemsSource="{Binding LoginLogs}"
+                          AutoGenerateColumns="False"
+                          IsReadOnly="True"
+                          SelectionMode="Single">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Fecha y Hora" Binding="{Binding FormattedTimestamp}" Width="150" FontWeight="SemiBold" />
+                        <DataGridTextColumn Header="Usuario" Binding="{Binding UserName}" Width="140" />
+                        <DataGridTextColumn Header="IP de Origen" Binding="{Binding RemoteIp}" Width="130" />
+                        <DataGridTextColumn Header="Tipo de Evento" Binding="{Binding MinorType}" Width="150" />
+                        <DataGridTextColumn Header="Detalles" Binding="{Binding Details}" Width="*" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </TabItem>
+
+        </TabControl>
+
+    </DockPanel>
+</Window>

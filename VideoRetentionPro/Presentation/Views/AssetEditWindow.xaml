@@ -1,0 +1,114 @@
+<Window x:Class="VideoRetentionPro.Presentation.Views.AssetEditWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{Binding WindowTitle}"
+        Width="480" Height="420"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display"
+        TextElement.FontFamily="{StaticResource DefaultFontFamily}"
+        TextElement.FontSize="{StaticResource FontSizeBody}"
+        Background="{StaticResource SurfaceBrush}">
+
+    <DockPanel Margin="{StaticResource PaddingLarge}">
+
+        <!-- Botones de Acción Inferiores -->
+        <Border DockPanel.Dock="Bottom" Padding="0,16,0,0">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Guardar" 
+                        Command="{Binding SaveCommand}" 
+                        IsDefault="True"
+                        Style="{StaticResource PrimaryButtonStyle}" 
+                        Margin="0,0,8,0" />
+
+                <Button Content="Cancelar" 
+                        Command="{Binding CancelCommand}" 
+                        IsCancel="True"
+                        Style="{StaticResource SecondaryButtonStyle}" />
+            </StackPanel>
+        </Border>
+
+        <!-- Formulario de Edición de Activo -->
+        <Grid Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="130" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="36" />
+                <RowDefinition Height="36" />
+                <RowDefinition Height="36" />
+                <RowDefinition Height="38" />
+                <RowDefinition Height="38" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Tienda -->
+            <TextBlock Grid.Row="0" Grid.Column="0" 
+                       Text="Tienda:" 
+                       VerticalAlignment="Center" 
+                       FontWeight="SemiBold" />
+            <TextBlock Grid.Row="0" Grid.Column="1" 
+                       Text="{Binding StoreName}" 
+                       VerticalAlignment="Center" 
+                       Foreground="{StaticResource TextSecondaryBrush}" />
+
+            <!-- Tipo de Equipo -->
+            <TextBlock Grid.Row="1" Grid.Column="0" 
+                       Text="Tipo de Equipo:" 
+                       VerticalAlignment="Center" 
+                       FontWeight="SemiBold" />
+            <TextBlock Grid.Row="1" Grid.Column="1" 
+                       Text="{Binding AssetCategory}" 
+                       VerticalAlignment="Center" 
+                       Foreground="{StaticResource AccentBrush}" 
+                       FontWeight="SemiBold" />
+
+            <!-- Ubicación / Identificador -->
+            <TextBlock Grid.Row="2" Grid.Column="0" 
+                       Text="Identificador:" 
+                       VerticalAlignment="Center" 
+                       FontWeight="SemiBold" />
+            <TextBlock Grid.Row="2" Grid.Column="1" 
+                       Text="{Binding Identifier}" 
+                       VerticalAlignment="Center" 
+                       Foreground="{StaticResource TextPrimaryBrush}" />
+
+            <!-- Número de Serie -->
+            <TextBlock Grid.Row="3" Grid.Column="0" 
+                       Text="Número de Serie:" 
+                       VerticalAlignment="Center" 
+                       FontWeight="SemiBold" />
+            <TextBox Grid.Row="3" Grid.Column="1" 
+                     Text="{Binding SerialNumber, UpdateSourceTrigger=PropertyChanged}" 
+                     VerticalAlignment="Center" 
+                     Height="28" />
+
+            <!-- Modelo -->
+            <TextBlock Grid.Row="4" Grid.Column="0" 
+                       Text="Modelo:" 
+                       VerticalAlignment="Center" 
+                       FontWeight="SemiBold" />
+            <TextBox Grid.Row="4" Grid.Column="1" 
+                     Text="{Binding Model, UpdateSourceTrigger=PropertyChanged}" 
+                     VerticalAlignment="Center" 
+                     Height="28" />
+
+            <!-- Notas / Placa de Activo Fijo -->
+            <TextBlock Grid.Row="5" Grid.Column="0" 
+                       Text="Notas / Activo Fijo:" 
+                       VerticalAlignment="Top" 
+                       Margin="0,8,0,0" 
+                       FontWeight="SemiBold" />
+            <TextBox Grid.Row="5" Grid.Column="1" 
+                     Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}" 
+                     TextWrapping="Wrap" 
+                     AcceptsReturn="True" 
+                     VerticalScrollBarVisibility="Auto" 
+                     Margin="0,4,0,0" />
+        </Grid>
+
+    </DockPanel>
+</Window>

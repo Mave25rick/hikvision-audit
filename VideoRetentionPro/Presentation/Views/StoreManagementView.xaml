@@ -1,0 +1,210 @@
+<UserControl x:Class="VideoRetentionPro.Presentation.Views.StoreManagementView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
+             xmlns:converters="clr-namespace:VideoRetentionPro.Presentation.Converters"
+             mc:Ignorable="d" 
+             d:DesignHeight="650" d:DesignWidth="1100"
+             Background="{StaticResource BackgroundBrush}"
+             UseLayoutRounding="True">
+
+    <UserControl.Resources>
+        <converters:StatusColorConverter x:Key="StatusColorConverter" />
+    </UserControl.Resources>
+
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <!-- 0. Header Superior -->
+            <RowDefinition Height="Auto" />
+            <!-- 1. Barra de Filtros -->
+            <RowDefinition Height="Auto" />
+            <!-- 2. Tabla Principal -->
+            <RowDefinition Height="*" />
+            <!-- 3. Barra de Estado -->
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- 0. HEADER SUPERIOR -->
+        <Border Grid.Row="0"
+                BorderThickness="0,0,0,1"
+                BorderBrush="{StaticResource BorderBrush}"
+                Padding="0,0,0,14"
+                Margin="0,0,0,14">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Gestión de Tiendas y Grabadores"
+                               FontSize="20"
+                               FontWeight="Bold"
+                               Foreground="{StaticResource TextPrimaryBrush}" />
+                    <TextBlock Text="Administración de sedes, credenciales de acceso NVR/DVR, grupos y diagnóstico de conectividad."
+                               FontSize="12"
+                               Foreground="{StaticResource TextSecondaryBrush}"
+                               Margin="0,3,0,0" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="Editar"
+                            Command="{Binding EditStoreCommand}"
+                            IsEnabled="{Binding HasSelection}"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Margin="0,0,8,0"
+                            Padding="12,6" />
+
+                    <Button Content="Eliminar"
+                            Command="{Binding DeleteStoreCommand}"
+                            IsEnabled="{Binding HasSelection}"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Margin="0,0,8,0"
+                            Padding="12,6" />
+
+                    <Button Content="Grupos"
+                            Command="{Binding ManageGroupsCommand}"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Margin="0,0,8,0"
+                            Padding="12,6" />
+
+                    <Button Content="Diagnosticar"
+                            Command="{Binding DiagnoseCommand}"
+                            IsEnabled="{Binding HasSelection}"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Margin="0,0,8,0"
+                            Padding="12,6" />
+
+                    <Button Content="Actualizar"
+                            Command="{Binding RefreshCommand}"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Margin="0,0,8,0"
+                            Padding="12,6" />
+
+                    <Button Content="+ Nuevo Grabador"
+                            Command="{Binding NewStoreCommand}"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            Padding="14,6" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- 1. BARRA DE FILTROS -->
+        <Border Grid.Row="1"
+                Background="{StaticResource SurfaceBrush}"
+                BorderBrush="{StaticResource BorderBrush}"
+                BorderThickness="1"
+                CornerRadius="6"
+                Padding="12,10"
+                Margin="0,0,0,14">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="320" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <TextBlock Grid.Column="0"
+                           Text="Buscar:"
+                           VerticalAlignment="Center"
+                           FontWeight="SemiBold"
+                           Margin="0,0,8,0" />
+
+                <TextBox Grid.Column="1"
+                         Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                         Padding="8,5"
+                         VerticalContentAlignment="Center"
+                         ToolTip="Buscar por ID, nombre de tienda, grupo o dirección IP" />
+            </Grid>
+        </Border>
+
+        <!-- 2. TABLA PRINCIPAL DE GRABADORES -->
+        <DataGrid Grid.Row="2"
+                  ItemsSource="{Binding Stores}"
+                  SelectedItem="{Binding SelectedStore, Mode=TwoWay}"
+                  MouseDoubleClick="DataGrid_MouseDoubleClick"
+                  AutoGenerateColumns="False"
+                  IsReadOnly="True"
+                  SelectionMode="Single">
+
+            <DataGrid.ContextMenu>
+                <ContextMenu>
+                    <MenuItem Header="Abrir Configuración Web"
+                              Command="{Binding OpenWebConfigCommand}" />
+                    <MenuItem Header="Visualizar Usuarios / Conexiones"
+                              Command="{Binding ViewUsersCommand}" />
+                    <MenuItem Header="Ver Estado de Discos (HDD)"
+                              Command="{Binding ViewStorageCommand}" />
+                    <Separator />
+                    <MenuItem Header="Verificar Estado Ahora"
+                              Command="{Binding CheckStatusCommand}" />
+                    <MenuItem Header="Ping al Grabador"
+                              Command="{Binding PingStoreCommand}" />
+                    <MenuItem Header="Diagnosticar Conexión"
+                              Command="{Binding DiagnoseCommand}" />
+                    <Separator />
+                    <MenuItem Header="Editar Grabador"
+                              Command="{Binding EditStoreCommand}" />
+                    <MenuItem Header="Eliminar Grabador"
+                              Command="{Binding DeleteStoreCommand}" />
+                </ContextMenu>
+            </DataGrid.ContextMenu>
+
+            <DataGrid.Columns>
+                <DataGridTemplateColumn Width="45" CanUserResize="False"
+                                        SortMemberPath="Enabled"
+                                        HeaderStyle="{StaticResource DataGridCheckBoxHeaderStyle}"
+                                        CellStyle="{StaticResource DataGridCheckBoxCellStyle}">
+                    <DataGridTemplateColumn.HeaderTemplate>
+                        <DataTemplate>
+                            <CheckBox IsChecked="{Binding DataContext.AreAllStoresEnabled, RelativeSource={RelativeSource AncestorType=DataGrid}, Mode=TwoWay}"
+                                      IsThreeState="True"
+                                      HorizontalAlignment="Center"
+                                      VerticalAlignment="Center"
+                                      ToolTip="Marcar / Desmarcar todas las tiendas para el análisis de retención" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.HeaderTemplate>
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <CheckBox IsChecked="{Binding Enabled, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                      ToolTip="Incluir esta tienda en el análisis de retención"
+                                      HorizontalAlignment="Center"
+                                      VerticalAlignment="Center" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+
+                <DataGridTextColumn Header="ID" Binding="{Binding Id}" Width="70" />
+                <DataGridTextColumn Header="Nombre" Binding="{Binding Name}" Width="260" />
+                <DataGridTextColumn Header="Grupo" Binding="{Binding GroupName}" Width="135" />
+                <DataGridTextColumn Header="Tipo" Binding="{Binding DeviceType}" Width="65" />
+                <DataGridTextColumn Header="IP" Binding="{Binding Ip}" Width="125" />
+                <DataGridTextColumn Header="Puerto" Binding="{Binding Port}" Width="65" />
+
+                <DataGridTemplateColumn Header="Estado" Width="110" SortMemberPath="StatusText">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding StatusText}"
+                                       FontWeight="SemiBold"
+                                       Foreground="{Binding StatusText, Converter={StaticResource StatusColorConverter}}"
+                                       VerticalAlignment="Center" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+
+                <DataGridTextColumn Header="Conexiones" Binding="{Binding SessionCountText}" Width="*" />
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <!-- 3. BARRA DE ESTADO INFERIOR -->
+        <Border Grid.Row="3"
+                BorderThickness="0,1,0,0"
+                BorderBrush="{StaticResource BorderBrush}"
+                Padding="4,8,4,0"
+                Margin="0,10,0,0">
+            <TextBlock Text="{Binding StatusBarText}"
+                       Style="{StaticResource SecondaryTextStyle}" />
+        </Border>
+    </Grid>
+</UserControl>

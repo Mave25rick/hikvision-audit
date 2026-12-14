@@ -1,0 +1,618 @@
+<UserControl x:Class="VideoRetentionPro.Presentation.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
+             mc:Ignorable="d" 
+             d:DesignHeight="800" d:DesignWidth="1100"
+             UseLayoutRounding="True">
+
+    <Grid Background="{StaticResource BackgroundBrush}">
+        <Grid.RowDefinitions>
+            <!-- 1. Header Fijo Superior (Sticky Action Bar) -->
+            <RowDefinition Height="Auto" />
+            <!-- 2. Área Central Master-Detail -->
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- ============================================================
+             1. HEADER FIJO SUPERIOR CON ACCIONES PRINCIPALES
+             ============================================================ -->
+        <Border Grid.Row="0" 
+                Background="{StaticResource SurfaceBrush}" 
+                BorderBrush="{StaticResource BorderBrush}" 
+                BorderThickness="0,0,0,1" 
+                Padding="24,14,24,14">
+            <DockPanel LastChildFill="False">
+                <!-- Título y Subtítulo de Configuración -->
+                <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center">
+                    <TextBlock Text="Configuración del Sistema" 
+                               FontWeight="Bold" 
+                               FontSize="{StaticResource FontSizeTitle}" 
+                               Foreground="{StaticResource TextPrimaryBrush}" 
+                               VerticalAlignment="Center" />
+                    <TextBlock Text="Ajuste de parámetros globales de retención de video, concurrencia de red y almacenamiento." 
+                               Foreground="{StaticResource TextSecondaryBrush}" 
+                               FontSize="{StaticResource FontSizeSmall}" 
+                               Margin="0,2,0,0" />
+                </StackPanel>
+
+                <!-- Botones de Acción (Guardar / Restaurar) -->
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="Restaurar Defectos" 
+                            Command="{Binding ResetDefaultsCommand}" 
+                            Style="{StaticResource SecondaryButtonStyle}" 
+                            Padding="14,6" 
+                            Margin="0,0,10,0" />
+
+                    <Button Content="Guardar Configuración" 
+                            Command="{Binding SaveSettingsCommand}" 
+                            Style="{StaticResource PrimaryButtonStyle}" 
+                            Padding="18,6" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- ============================================================
+             2. ESTRUCTURA MASTER-DETAIL (CATEGORÍAS + PANEL DE AJUSTES)
+             ============================================================ -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <!-- Menú Lateral de Categorías -->
+                <ColumnDefinition Width="230" />
+                <!-- Contenedor Principal de Ajustes -->
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- BARRA LATERAL DE CATEGORÍAS -->
+            <Border Grid.Column="0" 
+                    Background="{StaticResource SurfaceBrush}" 
+                    BorderBrush="{StaticResource BorderBrush}" 
+                    BorderThickness="0,0,1,0" 
+                    Padding="10,14,10,14">
+                <StackPanel>
+                    <TextBlock Text="CATEGORÍAS" 
+                               FontSize="10" 
+                               FontWeight="Bold" 
+                               Foreground="{StaticResource TextSecondaryBrush}" 
+                               Margin="12,4,12,10" 
+                               Opacity="0.8" />
+
+                    <!-- 0. Retención y SLA -->
+                    <RadioButton Style="{StaticResource SettingCategoryNavButtonStyle}"
+                                 IsChecked="{Binding SelectedCategoryIndex, Converter={StaticResource TabIndexToBooleanConverter}, ConverterParameter=0}">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Data="{StaticResource IconRetention}" 
+                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" 
+                                  Width="16" Height="16" 
+                                  Stretch="Uniform" 
+                                  Margin="0,0,10,0" />
+                            <TextBlock Text="Retención y SLA" />
+                        </StackPanel>
+                    </RadioButton>
+
+                    <!-- 1. Rendimiento y Concurrencia -->
+                    <RadioButton Style="{StaticResource SettingCategoryNavButtonStyle}"
+                                 IsChecked="{Binding SelectedCategoryIndex, Converter={StaticResource TabIndexToBooleanConverter}, ConverterParameter=1}">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Data="{StaticResource IconPerformance}" 
+                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" 
+                                  Width="16" Height="16" 
+                                  Stretch="Uniform" 
+                                  Margin="0,0,10,0" />
+                            <TextBlock Text="Rendimiento y Red" />
+                        </StackPanel>
+                    </RadioButton>
+
+                    <!-- 2. Monitoreo y Keep-Alive -->
+                    <RadioButton Style="{StaticResource SettingCategoryNavButtonStyle}"
+                                 IsChecked="{Binding SelectedCategoryIndex, Converter={StaticResource TabIndexToBooleanConverter}, ConverterParameter=2}">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Data="{StaticResource IconNetwork}" 
+                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" 
+                                  Width="16" Height="16" 
+                                  Stretch="Uniform" 
+                                  Margin="0,0,10,0" />
+                            <TextBlock Text="Monitoreo en Vivo" />
+                        </StackPanel>
+                    </RadioButton>
+
+                    <!-- 3. Rutas y Defectos -->
+                    <RadioButton Style="{StaticResource SettingCategoryNavButtonStyle}"
+                                 IsChecked="{Binding SelectedCategoryIndex, Converter={StaticResource TabIndexToBooleanConverter}, ConverterParameter=3}">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Data="{StaticResource IconFolder}" 
+                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" 
+                                  Width="16" Height="16" 
+                                  Stretch="Uniform" 
+                                  Margin="0,0,10,0" />
+                            <TextBlock Text="Valores por Defecto" />
+                        </StackPanel>
+                    </RadioButton>
+
+                    <!-- 4. Base de Datos -->
+                    <RadioButton Style="{StaticResource SettingCategoryNavButtonStyle}"
+                                 IsChecked="{Binding SelectedCategoryIndex, Converter={StaticResource TabIndexToBooleanConverter}, ConverterParameter=4}">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Data="{StaticResource IconDatabase}" 
+                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" 
+                                  Width="16" Height="16" 
+                                  Stretch="Uniform" 
+                                  Margin="0,0,10,0" />
+                            <TextBlock Text="Base de Datos SQL" />
+                        </StackPanel>
+                    </RadioButton>
+                </StackPanel>
+            </Border>
+
+            <!-- PANEL CENTRAL DE CONTENIDO -->
+            <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <Grid Margin="28,20,32,28" MaxWidth="980" HorizontalAlignment="Left">
+
+                    <!-- TAB CONTROL CON CABECERAS OCULTAS PARA TRANSICIÓN LIMPIA -->
+                    <TabControl SelectedIndex="{Binding SelectedCategoryIndex}" 
+                                BorderThickness="0" 
+                                Background="Transparent" 
+                                Padding="0">
+                        <TabControl.ItemContainerStyle>
+                            <Style TargetType="TabItem">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </Style>
+                        </TabControl.ItemContainerStyle>
+
+                        <!-- ============================================================
+                             PANE 0: AUDITORÍA Y RETENCIÓN (SLA)
+                             ============================================================ -->
+                        <TabItem>
+                            <StackPanel>
+                                <TextBlock Text="Auditoría y Políticas de Retención (SLA)" 
+                                           Style="{StaticResource SectionHeaderStyle}" />
+                                <TextBlock Text="Parámetros que rigen el motor de inspección de grabaciones y la validación de cumplimiento normativo." 
+                                           Style="{StaticResource SecondaryTextStyle}" 
+                                           Margin="0,0,0,16" />
+
+                                <!-- Tarjeta: Selector Visual de Modo de Integridad -->
+                                <Border Style="{StaticResource SettingCardBorderStyle}">
+                                    <StackPanel Margin="0,4">
+                                        <TextBlock Text="Modo de Análisis e Integridad de Grabaciones" 
+                                                   FontWeight="SemiBold" 
+                                                   FontSize="{StaticResource FontSizeBody}" />
+                                        <TextBlock Text="Seleccione el algoritmo con el que se verificará la existencia y continuidad de video en cada canal." 
+                                                   Style="{StaticResource SecondaryTextStyle}" 
+                                                   Margin="0,2,0,12" />
+
+                                        <!-- Grid de 3 Tarjetas de Selección -->
+                                        <UniformGrid Columns="3" Margin="0,4,0,4">
+                                            <!-- Modo 1: Rápido -->
+                                            <RadioButton Style="{StaticResource SegmentedOptionCardStyle}"
+                                                         GroupName="IntegrityModeGroup"
+                                                         IsChecked="{Binding IsFastSelected, Mode=OneWay}"
+                                                         Command="{Binding SetIntegrityModeCommand}"
+                                                         CommandParameter="Fast">
+                                                <StackPanel>
+                                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                                        <Path Data="{StaticResource IconRetention}" 
+                                                              Fill="{StaticResource AccentBrush}" 
+                                                              Width="14" Height="14" 
+                                                              Stretch="Uniform" 
+                                                              Margin="0,0,6,0" />
+                                                        <TextBlock Text="Rápido" FontWeight="Bold" />
+                                                    </StackPanel>
+                                                    <TextBlock Text="Solo antigüedad por extremos (primer y último clip). Ideal para enlaces lentos." 
+                                                               Style="{StaticResource SecondaryTextStyle}" 
+                                                               TextWrapping="Wrap" />
+                                                </StackPanel>
+                                            </RadioButton>
+
+                                            <!-- Modo 2: Continuidad Inteligente (Recomendado) -->
+                                            <RadioButton Style="{StaticResource SegmentedOptionCardStyle}"
+                                                         GroupName="IntegrityModeGroup"
+                                                         IsChecked="{Binding IsSmartContinuitySelected, Mode=OneWay}"
+                                                         Command="{Binding SetIntegrityModeCommand}"
+                                                         CommandParameter="SmartContinuity">
+                                                <StackPanel>
+                                                    <DockPanel Margin="0,0,0,6">
+                                                        <Border DockPanel.Dock="Right" 
+                                                                Background="{StaticResource AccentLightBrush}" 
+                                                                Padding="5,1" 
+                                                                CornerRadius="3">
+                                                            <TextBlock Text="RECOMENDADO" 
+                                                                       FontSize="9" 
+                                                                       FontWeight="Bold" 
+                                                                       Foreground="{StaticResource AccentBrush}" />
+                                                        </Border>
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Path Data="{StaticResource IconShield}" 
+                                                                  Fill="{StaticResource SuccessBrush}" 
+                                                                  Width="14" Height="14" 
+                                                                  Stretch="Uniform" 
+                                                                  Margin="0,0,6,0" />
+                                                            <TextBlock Text="Continuidad" FontWeight="Bold" />
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                    <TextBlock Text="Muestreo inteligente de lagunas, últimos 7 días y clips recientes sin sobrecargar el NVR." 
+                                                               Style="{StaticResource SecondaryTextStyle}" 
+                                                               TextWrapping="Wrap" />
+                                                </StackPanel>
+                                            </RadioButton>
+
+                                            <!-- Modo 3: Auditoría Día a Día -->
+                                            <RadioButton Style="{StaticResource SegmentedOptionCardStyle}"
+                                                         GroupName="IntegrityModeGroup"
+                                                         IsChecked="{Binding IsDeepAuditSelected, Mode=OneWay}"
+                                                         Command="{Binding SetIntegrityModeCommand}"
+                                                         CommandParameter="DeepAudit">
+                                                <StackPanel>
+                                                    <DockPanel Margin="0,0,0,6">
+                                                        <Border DockPanel.Dock="Right" 
+                                                                Background="#FEF3C7" 
+                                                                Padding="5,1" 
+                                                                CornerRadius="3">
+                                                            <TextBlock Text="FORENSE" 
+                                                                       FontSize="9" 
+                                                                       FontWeight="Bold" 
+                                                                       Foreground="#B45309" />
+                                                        </Border>
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Path Data="{StaticResource IconSearch}" 
+                                                                  Fill="#D97706" 
+                                                                  Width="14" Height="14" 
+                                                                  Stretch="Uniform" 
+                                                                  Margin="0,0,6,0" />
+                                                            <TextBlock Text="Día a Día" FontWeight="Bold" />
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                    <TextBlock Text="Inspección profunda día por día calculando los días reales exactos grabados." 
+                                                               Style="{StaticResource SecondaryTextStyle}" 
+                                                               TextWrapping="Wrap" />
+                                                </StackPanel>
+                                            </RadioButton>
+                                        </UniformGrid>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Tarjeta: Parámetros del SLA y Filtros -->
+                                <Border Style="{StaticResource SettingCardBorderStyle}">
+                                    <StackPanel>
+                                        <!-- Fila 1: Días mínimos SLA -->
+                                        <DockPanel MinHeight="50" Margin="0,4">
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button Content="−" Style="{StaticResource StepperButtonStyle}" Command="{Binding DecreaseTargetRetentionDaysCommand}" />
+                                                <TextBox Text="{Binding TargetRetentionDays, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource StepperValueBoxStyle}" />
+                                                <Button Content="+" Style="{StaticResource StepperButtonStyle}" Command="{Binding IncreaseTargetRetentionDaysCommand}" />
+                                                <TextBlock Text="días" Style="{StaticResource StepperUnitTextStyle}" />
+                                            </StackPanel>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="Días mínimos requeridos por política (SLA)" FontWeight="SemiBold" />
+                                                <TextBlock Text="Umbral mínimo para considerar que un grabador o canal está en cumplimiento normativo." Style="{StaticResource SecondaryTextStyle}" />
+                                            </StackPanel>
+                                        </DockPanel>
+
+                                        <Separator />
+
+                                        <!-- Fila 2: Meses de Búsqueda Histórica -->
+                                        <DockPanel MinHeight="50" Margin="0,4">
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button Content="−" Style="{StaticResource StepperButtonStyle}" Command="{Binding DecreaseMonthsBackCommand}" />
+                                                <TextBox Text="{Binding MonthsBack, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource StepperValueBoxStyle}" />
+                                                <Button Content="+" Style="{StaticResource StepperButtonStyle}" Command="{Binding IncreaseMonthsBackCommand}" />
+                                                <TextBlock Text="meses" Style="{StaticResource StepperUnitTextStyle}" />
+                                            </StackPanel>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="Ventana máxima de búsqueda histórica" FontWeight="SemiBold" />
+                                                <TextBlock Text="Meses hacia atrás en el calendario del NVR para localizar el primer clip grabado." Style="{StaticResource SecondaryTextStyle}" />
+                                            </StackPanel>
+                                        </DockPanel>
+
+                                        <Separator />
+
+                                        <!-- Fila 3: Tope de días para auditoría profunda -->
+                                        <DockPanel MinHeight="50" Margin="0,4">
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button Content="−" Style="{StaticResource StepperButtonStyle}" Command="{Binding DecreaseMaxDeepAuditDaysCommand}" />
+                                                <TextBox Text="{Binding MaxDeepAuditDays, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource StepperValueBoxStyle}" />
+                                                <Button Content="+" Style="{StaticResource StepperButtonStyle}" Command="{Binding IncreaseMaxDeepAuditDaysCommand}" />
+                                                <TextBlock Text="días" Style="{StaticResource StepperUnitTextStyle}" />
+                                            </StackPanel>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="Tope de días para auditoría profunda (Modo C)" FontWeight="SemiBold" />
+                                                <TextBlock Text="Límite máximo de días consecutivos a consultar individualmente en modo forense." Style="{StaticResource SecondaryTextStyle}" />
+                                            </StackPanel>
+                                        </DockPanel>
+
+                                        <Separator />
+
+                                        <!-- Fila 4: Omitir canales sin video -->
+                                        <DockPanel MinHeight="50" Margin="0,4">
+                                            <CheckBox DockPanel.Dock="Right" 
+                                                      IsChecked="{Binding SkipNoVideo}" 
+                                                      VerticalAlignment="Center" 
+                                                      Margin="12,0,0,0" />
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="Omitir canales fantasma / sin señal" FontWeight="SemiBold" />
+                                                <TextBlock Text="Ignora automáticamente puertos PoE vacíos y cámaras desconectadas para acelerar el escaneo." Style="{StaticResource SecondaryTextStyle}" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </TabItem>
+
+                        <!-- ============================================================
+                             PANE 1: RENDIMIENTO Y PARALELISMO
+                             ============================================================ -->
+                        <TabItem>
+                            <StackPanel>
+                                <TextBlock Text="Rendimiento y Concurrencia de Red" 
+                                           Style="{StaticResource SectionHeaderStyle}" />
+                                <TextBlock Text="Ajuste de conexiones paralelas para balancear la velocidad del análisis frente al consumo de CPU y ancho de banda." 
+                                           Style="{StaticResource SecondaryTextStyle}" 
+                                           Margin="0,0,0,16" />
+
+                                <Border Style="{StaticResource SettingCardBorderStyle}">
+                                    <StackPanel>
+                                        <!-- Fila 1: Tiendas simultáneas -->
+                                        <DockPanel MinHeight="50" Margin="0,4">
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button Content="−" Style="{StaticResource StepperButtonStyle}" Command="{Binding DecreaseMaxParallelStoresCommand}" />
+                                                <TextBox Text="{Binding MaxParallelStores, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource StepperValueBoxStyle}" />
+                                                <Button Content="+" Style="{StaticResource StepperButtonStyle}" Command="{Binding IncreaseMaxParallelStoresCommand}" />
+                                                <TextBlock Text="grabadores" Style="{StaticResource StepperUnitTextStyle}" />
+                                            </StackPanel>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="Tiendas simultáneas en paralelo" FontWeight="SemiBold" />
+                                                <TextBlock Text="Número de grabadores analizados al mismo tiempo en escaneos masivos (recomendado: 2 a 5)." Style="{StaticResource SecondaryTextStyle}" />
+                                            </StackPanel>
+                                        </DockPanel>
+
+                                        <Separator />
+
+                                        <!-- Fila 2: Conexiones por grabador -->
+                                        <DockPanel MinHeight="50" Margin="0,4">
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button Content="−" Style="{StaticResource StepperButtonStyle}" Command="{Binding DecreaseMaxConnectionsPerServerCommand}" />
+                                                <TextBox Text="{Binding MaxConnectionsPerServer, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource StepperValueBoxStyle}" />
+                                                <Button Content="+" Style="{StaticResource StepperButtonStyle}" Command="{Binding IncreaseMaxConnectionsPerServerCommand}" />
+                                                <TextBlock Text="canales" Style="{StaticResource StepperUnitTextStyle}" />
+                                            </StackPanel>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="Canales concurrentes por equipo" FontWeight="SemiBold" />
+                                                <TextBlock Text="Canales que se escanean simultáneamente dentro de un mismo NVR/DVR (recomendado: 2)." Style="{StaticResource SecondaryTextStyle}" />
+                                            </StackPanel>
+                                        </DockPanel>
+
+                                        <Separator />
+
+                                        <!-- Fila 3: Delay entre peticiones -->
+                                        <DockPanel MinHeight="50" Margin="0,4">
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button Content="−" Style="{StaticResource StepperButtonStyle}" Command="{Binding DecreaseInterRequestDelayMsCommand}" />
+                                                <TextBox Text="{Binding InterRequestDelayMs, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource StepperValueBoxStyle}" />
+                                                <Button Content="+" Style="{StaticResource StepperButtonStyle}" Command="{Binding IncreaseInterRequestDelayMsCommand}" />
+                                                <TextBlock Text="ms" Style="{StaticResource StepperUnitTextStyle}" />
+                                            </StackPanel>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="Pausa entre consultas de canales (Delay)" FontWeight="SemiBold" />
+                                                <TextBlock Text="Tiempo de espera entre canales dentro de un mismo equipo para prevenir saturación de CPU." Style="{StaticResource SecondaryTextStyle}" />
+                                            </StackPanel>
+                                        </DockPanel>
+
+                                        <Separator />
+
+                                        <!-- Fila 4: Timeout por petición -->
+                                        <DockPanel MinHeight="50" Margin="0,4">
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button Content="−" Style="{StaticResource StepperButtonStyle}" Command="{Binding DecreaseTimeoutSecondsCommand}" />
+                                                <TextBox Text="{Binding TimeoutSeconds, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource StepperValueBoxStyle}" />
+                                                <Button Content="+" Style="{StaticResource StepperButtonStyle}" Command="{Binding IncreaseTimeoutSecondsCommand}" />
+                                                <TextBlock Text="segundos" Style="{StaticResource StepperUnitTextStyle}" />
+                                            </StackPanel>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="Timeout por petición de video" FontWeight="SemiBold" />
+                                                <TextBlock Text="Tiempo límite de espera antes de declarar tiempo agotado en una consulta ISAPI." Style="{StaticResource SecondaryTextStyle}" />
+                                            </StackPanel>
+                                        </DockPanel>
+
+                                        <Separator />
+
+                                        <!-- Fila 5: Reintentos de red -->
+                                        <DockPanel MinHeight="50" Margin="0,4">
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button Content="−" Style="{StaticResource StepperButtonStyle}" Command="{Binding DecreaseMaxRetriesCommand}" />
+                                                <TextBox Text="{Binding MaxRetries, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource StepperValueBoxStyle}" />
+                                                <Button Content="+" Style="{StaticResource StepperButtonStyle}" Command="{Binding IncreaseMaxRetriesCommand}" />
+                                                <TextBlock Text="reintentos" Style="{StaticResource StepperUnitTextStyle}" />
+                                            </StackPanel>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="Reintentos automáticos ante fallas de red" FontWeight="SemiBold" />
+                                                <TextBlock Text="Intentos adicionales en caso de micro-cortes o pérdida momentánea de conexión." Style="{StaticResource SecondaryTextStyle}" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </TabItem>
+
+                        <!-- ============================================================
+                             PANE 2: MONITOREO Y KEEP-ALIVE
+                             ============================================================ -->
+                        <TabItem>
+                            <StackPanel>
+                                <TextBlock Text="Monitoreo en Segundo Plano y Disponibilidad" 
+                                           Style="{StaticResource SectionHeaderStyle}" />
+                                <TextBlock Text="Comprobación táctica y continua del estado en línea de los grabadores y sesiones abiertas." 
+                                           Style="{StaticResource SecondaryTextStyle}" 
+                                           Margin="0,0,0,16" />
+
+                                <Border Style="{StaticResource SettingCardBorderStyle}">
+                                    <StackPanel>
+                                        <!-- Fila 1: Habilitar monitor -->
+                                        <DockPanel MinHeight="50" Margin="0,4">
+                                            <CheckBox DockPanel.Dock="Right" 
+                                                      IsChecked="{Binding EnableNetworkMonitor}" 
+                                                      VerticalAlignment="Center" 
+                                                      Margin="12,0,0,0" />
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="Sondeo periódico de disponibilidad en segundo plano" FontWeight="SemiBold" />
+                                                <TextBlock Text="Mantiene actualizado el estado en línea de cada grabador para prevenir fallos antes de analizar." Style="{StaticResource SecondaryTextStyle}" />
+                                            </StackPanel>
+                                        </DockPanel>
+
+                                        <Separator />
+
+                                        <!-- Fila 2: Intervalo de verificación -->
+                                        <DockPanel MinHeight="50" Margin="0,4">
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button Content="−" Style="{StaticResource StepperButtonStyle}" Command="{Binding DecreaseNetworkCheckIntervalSecondsCommand}" />
+                                                <TextBox Text="{Binding NetworkCheckIntervalSeconds, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource StepperValueBoxStyle}" />
+                                                <Button Content="+" Style="{StaticResource StepperButtonStyle}" Command="{Binding IncreaseNetworkCheckIntervalSecondsCommand}" />
+                                                <TextBlock Text="segundos" Style="{StaticResource StepperUnitTextStyle}" />
+                                            </StackPanel>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="Intervalo de sondeo de conectividad" FontWeight="SemiBold" />
+                                                <TextBlock Text="Frecuencia con la que se comprueba el estado de cada equipo (recomendado: 8 a 30s)." Style="{StaticResource SecondaryTextStyle}" />
+                                            </StackPanel>
+                                        </DockPanel>
+
+                                        <Separator />
+
+                                        <!-- Fila 3: Timeout de ping -->
+                                        <DockPanel MinHeight="50" Margin="0,4">
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button Content="−" Style="{StaticResource StepperButtonStyle}" Command="{Binding DecreasePingTimeoutMsCommand}" />
+                                                <TextBox Text="{Binding PingTimeoutMs, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource StepperValueBoxStyle}" />
+                                                <Button Content="+" Style="{StaticResource StepperButtonStyle}" Command="{Binding IncreasePingTimeoutMsCommand}" />
+                                                <TextBlock Text="ms" Style="{StaticResource StepperUnitTextStyle}" />
+                                            </StackPanel>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="Timeout de Ping / Sondeo ICMP" FontWeight="SemiBold" />
+                                                <TextBlock Text="Tiempo límite de respuesta de red antes de marcar un grabador como inalcanzable." Style="{StaticResource SecondaryTextStyle}" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </TabItem>
+
+                        <!-- ============================================================
+                             PANE 3: VALORES POR DEFECTO Y RUTAS
+                             ============================================================ -->
+                        <TabItem>
+                            <StackPanel>
+                                <TextBlock Text="Valores Predeterminados y Rutas de Exportación" 
+                                           Style="{StaticResource SectionHeaderStyle}" />
+                                <TextBlock Text="Valores sugeridos automáticamente al registrar nuevos grabadores y carpetas de destino de reportes." 
+                                           Style="{StaticResource SecondaryTextStyle}" 
+                                           Margin="0,0,0,16" />
+
+                                <Border Style="{StaticResource SettingCardBorderStyle}">
+                                    <StackPanel>
+                                        <!-- Fila 1: Usuario por defecto -->
+                                        <DockPanel MinHeight="50" Margin="0,4">
+                                            <TextBox DockPanel.Dock="Right" 
+                                                     Text="{Binding DefaultNvrUsername, UpdateSourceTrigger=PropertyChanged}" 
+                                                     Width="140" 
+                                                     Height="32" 
+                                                     VerticalContentAlignment="Center" 
+                                                     Margin="12,0,0,0" />
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="Usuario predeterminado para nuevos grabadores" FontWeight="SemiBold" />
+                                                <TextBlock Text="Nombre de usuario precargado al agregar tiendas o NVRs (ej: admin)." Style="{StaticResource SecondaryTextStyle}" />
+                                            </StackPanel>
+                                        </DockPanel>
+
+                                        <Separator />
+
+                                        <!-- Fila 2: Puerto por defecto -->
+                                        <DockPanel MinHeight="50" Margin="0,4">
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button Content="−" Style="{StaticResource StepperButtonStyle}" Command="{Binding DecreaseDefaultNvrPortCommand}" />
+                                                <TextBox Text="{Binding DefaultNvrPort, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource StepperValueBoxStyle}" />
+                                                <Button Content="+" Style="{StaticResource StepperButtonStyle}" Command="{Binding IncreaseDefaultNvrPortCommand}" />
+                                                <TextBlock Text="puerto" Style="{StaticResource StepperUnitTextStyle}" />
+                                            </StackPanel>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="Puerto HTTP predeterminado" FontWeight="SemiBold" />
+                                                <TextBlock Text="Puerto de conexión estándar sugerido para la API ISAPI (por defecto: 80)." Style="{StaticResource SecondaryTextStyle}" />
+                                            </StackPanel>
+                                        </DockPanel>
+
+                                        <Separator />
+
+                                        <!-- Fila 3: Carpeta de exportación -->
+                                        <DockPanel MinHeight="56" Margin="0,4">
+                                            <Button DockPanel.Dock="Right" 
+                                                    Content="Examinar..." 
+                                                    Command="{Binding BrowseExportPathCommand}" 
+                                                    Style="{StaticResource SecondaryButtonStyle}" 
+                                                    Padding="14,6" 
+                                                    Margin="8,0,0,0" />
+                                            <TextBox DockPanel.Dock="Right" 
+                                                     Text="{Binding DefaultExportPath, UpdateSourceTrigger=PropertyChanged}" 
+                                                     Width="320" 
+                                                     Height="32" 
+                                                     VerticalContentAlignment="Center" />
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="Carpeta predeterminada para reportes Excel" FontWeight="SemiBold" />
+                                                <TextBlock Text="Directorio que se abrirá al exportar inventarios y análisis consolidados." Style="{StaticResource SecondaryTextStyle}" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </TabItem>
+
+                        <!-- ============================================================
+                             PANE 4: BASE DE DATOS SQL SERVER
+                             ============================================================ -->
+                        <TabItem>
+                            <StackPanel>
+                                <TextBlock Text="Base de Datos SQL Server" 
+                                           Style="{StaticResource SectionHeaderStyle}" />
+                                <TextBlock Text="Configuración y diagnóstico del repositorio central de auditorías y tiendas de VideoRetentionPro." 
+                                           Style="{StaticResource SecondaryTextStyle}" 
+                                           Margin="0,0,0,16" />
+
+                                <Border Style="{StaticResource SettingCardBorderStyle}">
+                                    <StackPanel Margin="0,6">
+                                        <DockPanel Margin="0,4">
+                                            <Button DockPanel.Dock="Right" 
+                                                    Content="Configurar y Probar Conexión SQL..." 
+                                                    Command="{Binding OpenDatabaseConfigCommand}" 
+                                                    Style="{StaticResource SecondaryButtonStyle}" 
+                                                    Padding="16,8" 
+                                                    VerticalAlignment="Center" 
+                                                    Margin="16,0,0,0" />
+                                            <StackPanel VerticalAlignment="Center">
+                                                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                                    <Border Background="#DCFCE7" 
+                                                            Padding="6,2" 
+                                                            CornerRadius="3" 
+                                                            Margin="0,0,8,0">
+                                                        <TextBlock Text="CONEXIÓN ACTIVA" 
+                                                                   FontSize="10" 
+                                                                   FontWeight="Bold" 
+                                                                   Foreground="{StaticResource SuccessBrush}" />
+                                                    </Border>
+                                                    <TextBlock Text="Repositorio de Datos Central" FontWeight="Bold" />
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding DatabaseInfo}" 
+                                                           FontWeight="SemiBold" 
+                                                           Foreground="{StaticResource TextPrimaryBrush}" 
+                                                           TextWrapping="Wrap" />
+                                                <TextBlock Text="Utilice el asistente integrado para modificar el servidor, cambiar credenciales o diagnosticar la latencia de red." 
+                                                           Style="{StaticResource SecondaryTextStyle}" 
+                                                           Margin="0,4,0,0" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </TabItem>
+
+                    </TabControl>
+                </Grid>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</UserControl>

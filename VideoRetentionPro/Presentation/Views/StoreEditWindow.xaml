@@ -1,0 +1,108 @@
+<Window x:Class="VideoRetentionPro.Presentation.Views.StoreEditWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{Binding WindowTitle}"
+        Width="500" Height="520"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display"
+        TextElement.FontFamily="{StaticResource DefaultFontFamily}"
+        TextElement.FontSize="{StaticResource FontSizeBody}"
+        Background="{StaticResource SurfaceBrush}">
+
+    <DockPanel Margin="{StaticResource PaddingLarge}">
+
+        <!-- Botones de Acción Inferiores -->
+        <Border DockPanel.Dock="Bottom" Padding="0,16,0,0">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Guardar" 
+                        Command="{Binding SaveCommand}" 
+                        IsDefault="True"
+                        Style="{StaticResource PrimaryButtonStyle}" 
+                        Margin="0,0,8,0" />
+
+                <Button Content="Cancelar" 
+                        Command="{Binding CancelCommand}" 
+                        IsCancel="True"
+                        Style="{StaticResource SecondaryButtonStyle}" />
+            </StackPanel>
+        </Border>
+
+        <!-- Mensaje de Validación de Error -->
+        <Border DockPanel.Dock="Bottom" 
+                Padding="0,8,0,0">
+            <TextBlock Text="{Binding ValidationMessage}" 
+                       Foreground="#DC2626" 
+                       FontWeight="SemiBold" 
+                       TextWrapping="Wrap" />
+        </Border>
+
+        <!-- Formulario de Campos -->
+        <Grid Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="140" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="38" />
+                <RowDefinition Height="38" />
+                <RowDefinition Height="38" />
+                <RowDefinition Height="38" />
+                <RowDefinition Height="38" />
+                <RowDefinition Height="38" />
+                <RowDefinition Height="38" />
+                <RowDefinition Height="38" />
+                <RowDefinition Height="38" />
+                <RowDefinition Height="38" />
+            </Grid.RowDefinitions>
+
+            <!-- ID -->
+            <TextBlock Grid.Row="0" Grid.Column="0" Text="ID de Tienda:" VerticalAlignment="Center" FontWeight="SemiBold" />
+            <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding Id, UpdateSourceTrigger=PropertyChanged}" IsReadOnly="True" Background="#F3F4F6" />
+
+            <!-- Nombre -->
+            <TextBlock Grid.Row="1" Grid.Column="0" Text="Nombre de Tienda:" VerticalAlignment="Center" FontWeight="SemiBold" />
+            <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
+
+            <!-- Grupo -->
+            <TextBlock Grid.Row="2" Grid.Column="0" Text="Grupo:" VerticalAlignment="Center" FontWeight="SemiBold" />
+            <ComboBox Grid.Row="2" Grid.Column="1" 
+                      ItemsSource="{Binding Groups}" 
+                      SelectedItem="{Binding SelectedGroup}" 
+                      DisplayMemberPath="DisplayName" />
+
+            <!-- Tipo de Grabador -->
+            <TextBlock Grid.Row="3" Grid.Column="0" Text="Tipo de Dispositivo:" VerticalAlignment="Center" FontWeight="SemiBold" />
+            <ComboBox Grid.Row="3" Grid.Column="1" 
+                      ItemsSource="{Binding DeviceTypes}" 
+                      SelectedItem="{Binding SelectedDeviceType}" />
+
+            <!-- IP -->
+            <TextBlock Grid.Row="4" Grid.Column="0" Text="Dirección IP:" VerticalAlignment="Center" FontWeight="SemiBold" />
+            <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding Ip, UpdateSourceTrigger=PropertyChanged}" />
+
+            <!-- Puerto -->
+            <TextBlock Grid.Row="5" Grid.Column="0" Text="Puerto HTTP/SDK:" VerticalAlignment="Center" FontWeight="SemiBold" />
+            <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding Port, UpdateSourceTrigger=PropertyChanged}" />
+
+            <!-- Protocolo -->
+            <TextBlock Grid.Row="6" Grid.Column="0" Text="Protocolo:" VerticalAlignment="Center" FontWeight="SemiBold" />
+            <TextBox Grid.Row="6" Grid.Column="1" Text="{Binding Protocol, UpdateSourceTrigger=PropertyChanged}" />
+
+            <!-- Usuario -->
+            <TextBlock Grid.Row="7" Grid.Column="0" Text="Usuario NVR:" VerticalAlignment="Center" FontWeight="SemiBold" />
+            <TextBox Grid.Row="7" Grid.Column="1" Text="{Binding Username, UpdateSourceTrigger=PropertyChanged}" />
+
+            <!-- Contraseña -->
+            <TextBlock Grid.Row="8" Grid.Column="0" Text="Contraseña NVR:" VerticalAlignment="Center" FontWeight="SemiBold" />
+            <TextBox Grid.Row="8" Grid.Column="1" Text="{Binding Password, UpdateSourceTrigger=PropertyChanged}" />
+
+            <!-- Habilitada -->
+            <TextBlock Grid.Row="9" Grid.Column="0" Text="Estado Activo:" VerticalAlignment="Center" FontWeight="SemiBold" />
+            <CheckBox Grid.Row="9" Grid.Column="1" IsChecked="{Binding Enabled}" Content="Grabador habilitado para análisis" VerticalAlignment="Center" />
+        </Grid>
+
+    </DockPanel>
+</Window>

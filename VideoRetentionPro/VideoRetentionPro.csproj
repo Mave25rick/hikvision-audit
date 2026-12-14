@@ -1,0 +1,89 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>VideoRetentionPro</AssemblyName>
+    <RootNamespace>VideoRetentionPro</RootNamespace>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    
+    <!-- Información del Producto -->
+    <AssemblyTitle>VideoRetention Pro</AssemblyTitle>
+    <Product>VideoRetention Pro</Product>
+    <AssemblyDescription>Sistema profesional para análisis automatizado de retención de grabaciones de video. Permite monitorear y gestionar el estado de los NVRs y DVRs en múltiples ubicaciones simultáneamente, generando reportes detallados y alertas de disponibilidad multimarca.</AssemblyDescription>
+    <Description>Sistema profesional para análisis automatizado de retención de grabaciones de video. Permite monitorear y gestionar el estado de los NVRs y DVRs en múltiples ubicaciones simultáneamente, generando reportes detallados y alertas de disponibilidad multimarca.</Description>
+    
+    <!-- Información del Autor y Licencia -->
+    <Authors>Michael BL</Authors>
+    <Company>NexSecureJS</Company>
+    <Copyright>Copyright (C) 2026 Michael BL - Licensed under GNU GPL-3.0</Copyright>
+    <PackageLicenseExpression>GPL-3.0-only</PackageLicenseExpression>
+    
+    <!-- Versionado Automático (MinVer) -->
+    <!-- Usa git tags: git tag v3.0.0 → versión 3.0.0 automáticamente -->
+    <MinVerTagPrefix>v</MinVerTagPrefix>
+    <MinVerMinimumMajorMinor>3.0</MinVerMinimumMajorMinor>
+    
+    <!-- Configuración de Publicación -->
+    <ApplicationIcon>..\resources\icono.ico</ApplicationIcon>
+    <RuntimeIdentifiers>win-x86;win-x64;win-arm64</RuntimeIdentifiers>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+
+    <!-- Rendimiento del Runtime .NET 10 y Fluidez de Hilos -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+    <TieredPGO>true</TieredPGO>
+    
+  </PropertyGroup>
+
+  <!-- Optimización de velocidad de compilación en desarrollo (Debug) -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+    <EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>
+    <EnableNETAnalyzers>false</EnableNETAnalyzers>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="..\resources\icon.png" Link="resources\icon.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+    <PackageReference Include="ClosedXML" Version="0.102.2" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.0">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.0" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="10.0.0">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Logging" Version="10.0.0" />
+    <PackageReference Include="MinVer" Version="6.0.0">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Serilog.Extensions.Hosting" Version="9.0.0" />
+    <PackageReference Include="Serilog.Sinks.Console" Version="6.0.0" />
+    <PackageReference Include="Serilog.Sinks.File" Version="6.0.0" />
+  </ItemGroup>
+
+  <!-- Archivos de configuración JSON -->
+  <ItemGroup>
+    <None Update="analysis-config.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="appsettings.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+</Project>

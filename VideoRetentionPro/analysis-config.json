@@ -1,0 +1,20 @@
+{
+  "settings": {
+    "monthsBack": 12,
+    "targetRetentionDays": 30,
+    "skipNoVideo": true,
+    "timeoutSeconds": 120,
+    "maxRetries": 2,
+    "maxParallelStores": 4,
+    "interRequestDelayMs": 10,
+    "maxConnectionsPerServer": 2,
+    "enableNetworkMonitor": true,
+    "networkCheckIntervalSeconds": 8,
+    "pingTimeoutMs": 3000,
+    "defaultNvrUsername": "admin",
+    "defaultNvrPort": 80,
+    "defaultExportPath": "",
+    "analysisIntegrityMode": "SmartContinuity",
+    "maxDeepAuditDays": 60
+  }
+}
