@@ -1,10 +1,25 @@
 # Hikvision Audit (VideoRetention Pro)
 
+[![.NET CI](https://github.com/Mave25rick/hikvision-audit/actions/workflows/ci.yml/badge.svg)](https://github.com/Mave25rick/hikvision-audit/actions/workflows/ci.yml)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+
 > Leer esta documentación en español: [README.es.md](README.es.md)
 
 Desktop application built with C# / WPF (.NET 10) and a companion Windows Service for auditing Hikvision recorders (NVRs, DVRs, and HVRs) over the ISAPI protocol.
 
 This project was built to solve a practical operational problem when managing dozens of recorders across distributed sites: logging into each device one by one via a web browser or iVMS-4200 does not scale and frequently produces misleading retention figures whenever disks contain recording gaps, device clocks drift, or local accounts are created without authorization.
+
+---
+
+## Screenshots
+
+| Store & Recorder Monitoring | Hardware Inventory & S.M.A.R.T. Health |
+| :---: | :---: |
+| ![Stores](docs/screenshots/01-stores.png) | ![Inventory](docs/screenshots/02-inventory.png) |
+
+| NVR User Governance & Forensic Alerts | Consolidated Retention Reports |
+| :---: | :---: |
+| ![Users & Security](docs/screenshots/03-users-security.png) | ![Consolidated Reports](docs/screenshots/04-consolidated-reports.png) |
 
 ---
 
@@ -43,9 +58,10 @@ Rather than trusting the oldest timestamp returned by a naive query, the retenti
 
 1. **Hikvision Firmware Log Constraints:** Hikvision recorders do not store an account creation date in `/ISAPI/Security/users`; they only log `CfgPara` events in a ~2,000-entry circular buffer without naming the target user. Running `AuditWorker` continuously is currently required to guarantee zero missed creation events on high-traffic recorders.
 2. **Multi-Vendor Support (Dahua / ONVIF / Uniview):** networking under `Infrastructure/Hikvision` currently targets Hikvision ISAPI XML exclusively. Abstracting vendor providers to support Dahua HTTP CGI and ONVIF Profile S / Profile G is a primary goal.
-3. **Database & Cross-Platform Worker Portability:** persistence currently targets SQL Server (EF Core) and credentials are encrypted locally via Windows DPAPI (`CryptoHelper`). Adding PostgreSQL / SQLite providers and a portable encryption key provider would allow `AuditWorker` to run in Linux containers independently from the WPF desktop client.
+3. **Multi-User 3-Tier Server Architecture (`v2.0` Goal) & Worker Portability:** persistence currently supports embedded **SQLite** (zero-config default) and **SQL Server**, while recorder credentials use Windows DPAPI locally. Introducing an ASP.NET Core API server layer (`v2.0`), PostgreSQL support, and a shared/portable key vault will let multiple remote operators connect without direct DB or NVR network access and enable Linux / Docker deployments for `AuditWorker`.
 4. **Outbound Alerting Channels:** adding Webhook, SMTP, Telegram, or Microsoft Teams notifications when `AuditWorker` detects unauthorized accounts, S.M.A.R.T. disk warnings, or retention drops.
 5. **Broader Firmware Coverage:** expanding XML parser test fixtures with sanitized payloads from DeepinMind, AcuSense `V5.x`, I/M-Series NVRs, and legacy hybrid DVRs.
+6. **UI Localization (i18n):** the C# codebase identifiers are in English while the WPF UI labels currently default to Spanish; adding `.resx` multi-language support (English / Spanish) is an open area for contributors.
 
 ---
 
@@ -53,48 +69,55 @@ Rather than trusting the oldest timestamp returned by a naive query, the retenti
 
 - `VideoRetentionPro/`: Main WPF desktop client (`.NET 10`) organized into `Domain`, `Application`, `Infrastructure`, and `Presentation` layers.
 - `VideoRetentionPro.AuditWorker/`: Autonomous background worker (`.NET 10`) capable of running as a console process or Windows Service.
-- `VideoRetentionPro.Tests/`: 202 unit and in-memory integration tests (xUnit, Moq, FluentAssertions).
+- `VideoRetentionPro.Tests/`: 204 unit and integration tests (xUnit, Moq, FluentAssertions, SQLite/InMemory).
 
 ---
 
-## Requirements & Setup
+## Quick Start & Installation
 
-No third-party installer wrapper is needed; the solution builds and publishes directly with standard .NET tooling.
+### Option 1: Portable Zero-Install Release (SQLite Embedded)
+No external database server is required:
+1. Download `HikvisionAudit-v1.0.0-win-x64.zip` from [GitHub Releases](https://github.com/Mave25rick/hikvision-audit/releases).
+2. Extract the archive and run `VideoRetentionPro.exe`. On first launch, it creates a local SQLite database at `data/hikvision-audit.db` in WAL mode.
+3. Want to explore the interface before adding your own recorders? Launch with `--demo`:
+```powershell
+.\VideoRetentionPro.exe --demo
+```
 
-### Prerequisites
+### Option 2: Build from Source
+
+#### Prerequisites
 - **OS:** Windows 10 / 11 or Windows Server 2019+ (x64).
 - **SDK:** [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
-- **Database:** Microsoft SQL Server (Express, Developer, or Standard).
+- **Database:** Embedded **SQLite** by default (zero setup), or optional **Microsoft SQL Server** for centralized deployments.
 
-### 1. Clone and Build
 ```powershell
 git clone https://github.com/Mave25rick/hikvision-audit.git
 cd hikvision-audit
 dotnet build -c Release
+dotnet run --project VideoRetentionPro -c Release
 ```
 
-### 2. Configure SQL Server
-Update `ConnectionStrings:DefaultConnection` in `VideoRetentionPro/appsettings.json` (and `VideoRetentionPro.AuditWorker/appsettings.json` if using the background worker):
+### Option 3: Enterprise SQL Server Mode (Optional)
+To point the client and `AuditWorker` to a centralized SQL Server instance, use the built-in **Database Configuration** dialog in Settings (`Configuración` -> `Base de Datos`) or configure `appsettings.Local.json` / `appsettings.json`:
 ```json
 {
+  "Database": {
+    "Provider": "SqlServer"
+  },
   "ConnectionStrings": {
     "DefaultConnection": "Server=localhost;Database=HkDB;Trusted_Connection=True;TrustServerCertificate=True"
   }
 }
 ```
-On startup, Entity Framework Core automatically creates the database and applies all pending migrations. If the desktop app cannot reach the default SQL Server instance on first launch, it opens a database connection wizard.
+When using `SqlServer`, Entity Framework Core applies all pending migrations automatically at startup.
 
-### 3. Run the Desktop Client
+### Publish Standalone Portable Build
 ```powershell
-dotnet run --project VideoRetentionPro -c Release
+dotnet publish VideoRetentionPro/VideoRetentionPro.csproj -c Release -r win-x64 --self-contained true -p:ExcludeLocalAppSettings=true -o ./publish/app
 ```
 
-### 4. Publish a Standalone Executable (Optional)
-```powershell
-dotnet publish VideoRetentionPro/VideoRetentionPro.csproj -c Release -r win-x64 --self-contained true -o ./publish/app
-```
-
-### 5. Register the 24/7 Windows Service (Optional)
+### Register the 24/7 Windows Service (Optional)
 ```powershell
 dotnet publish VideoRetentionPro.AuditWorker/VideoRetentionPro.AuditWorker.csproj -c Release -r win-x64 --self-contained true -o C:\Services\HikvisionAuditWorker
 
@@ -103,7 +126,7 @@ sc.exe create "VideoRetentionAuditService" binPath= "C:\Services\HikvisionAuditW
 sc.exe start "VideoRetentionAuditService"
 ```
 
-### 6. Run Tests
+### Run Tests
 ```powershell
 dotnet test -c Release
 ```

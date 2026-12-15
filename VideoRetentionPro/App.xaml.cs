@@ -1,8 +1,10 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using Microsoft.Data.SqlClient;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -86,37 +88,52 @@ public partial class App : System.Windows.Application
         {
             Log.Information("=== Iniciando VideoRetention Pro (WPF) ===");
 
-            // 2. Comprobar conexión a base de datos
-            Log.Information("Comprobando configuración de base de datos...");
-            if (!await EnsureDatabaseConfiguredAsync())
+            bool isDemoMode = e.Args.Any(a => string.Equals(a, "--demo", StringComparison.OrdinalIgnoreCase));
+            if (isDemoMode)
             {
-                Log.Warning("Aplicación cerrada: no se configuró la base de datos.");
-                Shutdown();
-                return;
+                var demoDbPath = Path.Combine(Path.GetTempPath(), "hikvision-audit-demo.db");
+                TryDeleteFile(demoDbPath);
+                TryDeleteFile(demoDbPath + "-wal");
+                TryDeleteFile(demoDbPath + "-shm");
+                DatabaseConfiguration.UseDemoDatabase(demoDbPath);
+                Log.Information("Iniciando entorno de demostración con base SQLite temporal: {DemoDb}", demoDbPath);
+            }
+            else
+            {
+                Log.Information("Comprobando configuración de base de datos...");
+                if (!await EnsureDatabaseConfiguredAsync())
+                {
+                    Log.Warning("Aplicación cerrada: no se configuró la base de datos.");
+                    Shutdown();
+                    return;
+                }
             }
 
-            // 3. Construir Host con DI
             Log.Information("Construyendo Host de inyección de dependencias...");
             var builder = Host.CreateApplicationBuilder(e.Args);
             ConfigureServices(builder);
             _host = builder.Build();
 
-            // 4. Aplicar migraciones / Crear base de datos
             using (var scope = _host.Services.CreateScope())
             {
                 var dbContext = scope.ServiceProvider.GetRequiredService<RetentionContext>();
+                var (provider, _) = DatabaseConfiguration.ResolveSettings();
                 try
                 {
-                    Log.Information("Verificando y aplicando migraciones en base de datos...");
-                    await dbContext.Database.MigrateAsync();
-                    Log.Information("Base de datos verificada y lista con todas las migraciones.");
+                    Log.Information("Inicializando esquema de base de datos ({Provider})...", provider);
+                    await DatabaseConfiguration.InitializeDatabaseAsync(dbContext, provider);
+                    if (isDemoMode)
+                    {
+                        await DemoDataSeeder.SeedAsync(dbContext);
+                    }
+                    Log.Information("Base de datos verificada y lista.");
                 }
                 catch (Exception dbEx)
                 {
                     Log.Error(dbEx, "Error al inicializar la base de datos");
                     MessageBox.Show(
                         $"Error al inicializar la base de datos: {dbEx.Message}\n\n" +
-                        "Verifique que SQL Server esté en ejecución y que los datos en appsettings.json sean correctos.",
+                        "Verifique la configuración de conexión en appsettings.json.",
                         "Error de Base de Datos",
                         MessageBoxButton.OK,
                         MessageBoxImage.Error);
@@ -199,13 +216,27 @@ public partial class App : System.Windows.Application
             .CreateLogger();
     }
 
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch
+        {
+        }
+    }
+
     private static async Task<bool> EnsureDatabaseConfiguredAsync()
     {
-        var connectionString = DatabaseConfigViewModel.ReadConnectionStringFromConfig();
+        var (provider, connectionString) = DatabaseConfiguration.ResolveSettings();
 
         if (!string.IsNullOrWhiteSpace(connectionString))
         {
-            if (await TestDatabaseConnectionAsync(connectionString))
+            if (await TestDatabaseConnectionAsync(provider, connectionString))
             {
                 return true;
             }
@@ -220,17 +251,34 @@ public partial class App : System.Windows.Application
         return window.ShowDialog() == true;
     }
 
-    private static async Task<bool> TestDatabaseConnectionAsync(string connectionString)
+    private static async Task<bool> TestDatabaseConnectionAsync(string provider, string connectionString)
     {
         try
         {
+            if (string.Equals(provider, DatabaseConfiguration.ProviderSqlite, StringComparison.OrdinalIgnoreCase))
+            {
+                var sqliteBuilder = new SqliteConnectionStringBuilder(connectionString);
+                if (!string.IsNullOrWhiteSpace(sqliteBuilder.DataSource) &&
+                    !string.Equals(sqliteBuilder.DataSource, ":memory:", StringComparison.OrdinalIgnoreCase))
+                {
+                    var dir = Path.GetDirectoryName(sqliteBuilder.DataSource);
+                    if (!string.IsNullOrWhiteSpace(dir))
+                    {
+                        Directory.CreateDirectory(dir);
+                    }
+                }
+
+                using var sqliteConn = new SqliteConnection(sqliteBuilder.ConnectionString);
+                await sqliteConn.OpenAsync();
+                return true;
+            }
+
             using var connection = new SqlConnection(connectionString);
             await connection.OpenAsync();
             return true;
         }
         catch (SqlException ex) when (ex.Number == 4060)
         {
-            // El servidor responde pero la BD no existe aún -> OK, EnsureCreated la creará
             return true;
         }
         catch (Exception ex)

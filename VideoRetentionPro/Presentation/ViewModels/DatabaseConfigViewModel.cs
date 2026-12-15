@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Data.SqlClient;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
 using VideoRetentionPro.Infrastructure.Persistence;
 using VideoRetentionPro.Presentation.Services;
@@ -13,12 +14,21 @@ using VideoRetentionPro.Presentation.Services;
 namespace VideoRetentionPro.Presentation.ViewModels;
 
 /// <summary>
-/// ViewModel del asistente de configuración y prueba de conexión a la instancia de Microsoft SQL Server.
+/// ViewModel del asistente de configuración y prueba de conexión para SQLite embebido o SQL Server.
 /// </summary>
 public partial class DatabaseConfigViewModel : ObservableObject
 {
     private readonly IDialogService _dialogService;
     private readonly ILogger<DatabaseConfigViewModel> _logger;
+
+    [ObservableProperty]
+    private bool _isSqliteProvider = true;
+
+    [ObservableProperty]
+    private bool _isSqlServerProvider;
+
+    [ObservableProperty]
+    private string _sqliteFilePath = "data/hikvision-audit.db";
 
     [ObservableProperty]
     private string _server = "localhost";
@@ -42,7 +52,7 @@ public partial class DatabaseConfigViewModel : ObservableObject
     private bool _trustServerCertificate = true;
 
     [ObservableProperty]
-    private string _statusMessage = "Ingrese los datos de conexión y pruebe la conexión.";
+    private string _statusMessage = "Seleccione el motor de base de datos y pruebe la conexión.";
 
     [ObservableProperty]
     private bool _canSave;
@@ -67,6 +77,34 @@ public partial class DatabaseConfigViewModel : ObservableObject
 
         LoadCurrentSettings();
     }
+
+    partial void OnIsSqliteProviderChanged(bool value)
+    {
+        if (value && IsSqlServerProvider)
+        {
+            IsSqlServerProvider = false;
+        }
+        else if (!value && !IsSqlServerProvider)
+        {
+            IsSqlServerProvider = true;
+        }
+        CanSave = false;
+    }
+
+    partial void OnIsSqlServerProviderChanged(bool value)
+    {
+        if (value && IsSqliteProvider)
+        {
+            IsSqliteProvider = false;
+        }
+        else if (!value && !IsSqliteProvider)
+        {
+            IsSqliteProvider = true;
+        }
+        CanSave = false;
+    }
+
+    partial void OnSqliteFilePathChanged(string value) => CanSave = false;
 
     partial void OnIsWindowsAuthChanged(bool value)
     {
@@ -100,29 +138,33 @@ public partial class DatabaseConfigViewModel : ObservableObject
     partial void OnPasswordChanged(string value) => CanSave = false;
     partial void OnTrustServerCertificateChanged(bool value) => CanSave = false;
 
+    /// <summary>
+    /// Obtiene la cadena de conexión activa desde los archivos de configuración.
+    /// </summary>
     public static string? ReadConnectionStringFromConfig()
     {
-        var appSettingsPath = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
-        if (!File.Exists(appSettingsPath)) return null;
-
-        try
-        {
-            var json = File.ReadAllText(appSettingsPath);
-            var root = JsonNode.Parse(json)?.AsObject();
-            return root?["ConnectionStrings"]?["DefaultConnection"]?.ToString();
-        }
-        catch
-        {
-            return null;
-        }
+        var (_, connStr) = DatabaseConfiguration.ResolveSettings();
+        return connStr;
     }
 
     private void LoadCurrentSettings()
     {
         try
         {
-            var connStr = ReadConnectionStringFromConfig();
-            if (string.IsNullOrWhiteSpace(connStr)) return;
+            var (provider, connStr) = DatabaseConfiguration.ResolveSettings();
+            if (string.Equals(provider, DatabaseConfiguration.ProviderSqlite, StringComparison.OrdinalIgnoreCase))
+            {
+                IsSqliteProvider = true;
+                IsSqlServerProvider = false;
+                var sqliteBuilder = new SqliteConnectionStringBuilder(connStr);
+                SqliteFilePath = string.IsNullOrWhiteSpace(sqliteBuilder.DataSource)
+                    ? "data/hikvision-audit.db"
+                    : sqliteBuilder.DataSource;
+                return;
+            }
+
+            IsSqliteProvider = false;
+            IsSqlServerProvider = true;
 
             var builder = new SqlConnectionStringBuilder(connStr);
             Server = builder.DataSource;
@@ -135,12 +177,28 @@ public partial class DatabaseConfigViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "No se pudo parsear connection string actual");
+            _logger.LogWarning(ex, "No se pudo interpretar la cadena de conexión actual");
         }
     }
 
+    /// <summary>
+    /// Construye la cadena de conexión correspondiente al proveedor seleccionado.
+    /// </summary>
     public string BuildConnectionString()
     {
+        if (IsSqliteProvider)
+        {
+            var rawPath = string.IsNullOrWhiteSpace(SqliteFilePath) ? "data/hikvision-audit.db" : SqliteFilePath.Trim();
+            var fullPath = Path.IsPathRooted(rawPath)
+                ? rawPath
+                : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, rawPath));
+
+            return new SqliteConnectionStringBuilder
+            {
+                DataSource = fullPath
+            }.ConnectionString;
+        }
+
         var builder = new SqlConnectionStringBuilder
         {
             DataSource = Server.Trim(),
@@ -162,6 +220,46 @@ public partial class DatabaseConfigViewModel : ObservableObject
     [RelayCommand]
     private async Task TestConnectionAsync()
     {
+        if (IsSqliteProvider)
+        {
+            if (string.IsNullOrWhiteSpace(SqliteFilePath))
+            {
+                StatusMessage = "Ingrese la ruta del archivo SQLite.";
+                return;
+            }
+
+            IsTesting = true;
+            StatusMessage = "Verificando acceso a la base de datos SQLite local...";
+
+            try
+            {
+                var connStr = BuildConnectionString();
+                var builder = new SqliteConnectionStringBuilder(connStr);
+                var dir = Path.GetDirectoryName(builder.DataSource);
+                if (!string.IsNullOrWhiteSpace(dir))
+                {
+                    Directory.CreateDirectory(dir);
+                }
+
+                using var sqliteConn = new SqliteConnection(connStr);
+                await sqliteConn.OpenAsync();
+                CanSave = true;
+                StatusMessage = "Base de datos SQLite verificada correctamente.";
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error al verificar archivo SQLite");
+                CanSave = false;
+                StatusMessage = $"Error: {ex.Message}";
+            }
+            finally
+            {
+                IsTesting = false;
+            }
+
+            return;
+        }
+
         if (string.IsNullOrWhiteSpace(Server))
         {
             StatusMessage = "Ingrese el nombre del servidor.";
@@ -194,7 +292,6 @@ public partial class DatabaseConfigViewModel : ObservableObject
         }
         catch (SqlException ex) when (ex.Number == 4060)
         {
-            // Base de datos no existe aún (EF Core la creará)
             CanSave = true;
             StatusMessage = "Servidor alcanzable. La base de datos se creará automáticamente.";
         }
@@ -215,8 +312,10 @@ public partial class DatabaseConfigViewModel : ObservableObject
     {
         try
         {
+            var provider = IsSqliteProvider ? DatabaseConfiguration.ProviderSqlite : DatabaseConfiguration.ProviderSqlServer;
             var connStr = BuildConnectionString();
-            SaveConnectionStringToAppSettings(connStr);
+            SaveConnectionStringToAppSettings(provider, connStr);
+            RetentionContext.ResetConfiguration();
 
             DialogResult = true;
             _dialogService.ShowMessage("Configuración de base de datos guardada exitosamente.", "Guardado");
@@ -224,7 +323,7 @@ public partial class DatabaseConfigViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error al guardar connection string");
+            _logger.LogError(ex, "Error al guardar configuración de base de datos");
             _dialogService.ShowError($"Error al guardar: {ex.Message}", "Error");
         }
     }
@@ -236,14 +335,16 @@ public partial class DatabaseConfigViewModel : ObservableObject
         CloseAction?.Invoke();
     }
 
-    private void SaveConnectionStringToAppSettings(string connectionString)
+    private static void SaveConnectionStringToAppSettings(string provider, string connectionString)
     {
-        var appSettingsPath = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
-        JsonObject root;
+        var localSettingsPath = Path.Combine(AppContext.BaseDirectory, "appsettings.Local.json");
+        var defaultSettingsPath = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
+        var targetPath = File.Exists(localSettingsPath) ? localSettingsPath : defaultSettingsPath;
 
-        if (File.Exists(appSettingsPath))
+        JsonObject root;
+        if (File.Exists(targetPath))
         {
-            var json = File.ReadAllText(appSettingsPath);
+            var json = File.ReadAllText(targetPath);
             root = JsonNode.Parse(json)?.AsObject() ?? new JsonObject();
         }
         else
@@ -251,11 +352,15 @@ public partial class DatabaseConfigViewModel : ObservableObject
             root = new JsonObject();
         }
 
+        var dbNode = root["Database"]?.AsObject() ?? new JsonObject();
+        dbNode["Provider"] = provider;
+        root["Database"] = dbNode;
+
         var connStrings = root["ConnectionStrings"]?.AsObject() ?? new JsonObject();
         connStrings["DefaultConnection"] = connectionString;
         root["ConnectionStrings"] = connStrings;
 
         var options = new JsonSerializerOptions { WriteIndented = true };
-        File.WriteAllText(appSettingsPath, root.ToJsonString(options));
+        File.WriteAllText(targetPath, root.ToJsonString(options));
     }
 }

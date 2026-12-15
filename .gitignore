@@ -364,6 +364,7 @@ FodyWeavers.xsd
 # Local configuration files
 **/stores-config.json
 **/stores-config-example.json
+**/appsettings.Local.json
 
 # Claves criptográficas y configuraciones locales
 *.pem

@@ -19,12 +19,11 @@ builder.Services.AddWindowsService(options =>
     options.ServiceName = "VideoRetentionAuditService";
 });
 
-// Registrar contexto de base de datos con SQL Server
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection") 
-    ?? "Server=localhost;Database=HkDB;Trusted_Connection=True;TrustServerCertificate=True";
+// Registrar contexto de base de datos con soporte para SQLite embebido o SQL Server
+var (dbProvider, connectionString) = DatabaseConfiguration.ResolveSettings(builder.Configuration);
 
 builder.Services.AddDbContext<RetentionContext>(options =>
-    options.UseSqlServer(connectionString));
+    DatabaseConfiguration.ConfigureDbContext(options, dbProvider, connectionString));
 
 // Configuración general
 builder.Services.AddSingleton(new AppSettings());
@@ -43,11 +42,11 @@ builder.Services.AddHostedService<AuditWorkerService>();
 
 var host = builder.Build();
 
-// Verificar y aplicar migraciones pendientes de base de datos automáticamente
+// Inicializar esquema o aplicar migraciones según el proveedor activo
 using (var scope = host.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<RetentionContext>();
-    await db.Database.MigrateAsync();
+    await DatabaseConfiguration.InitializeDatabaseAsync(db, dbProvider);
 }
 
 await host.RunAsync();

@@ -130,10 +130,17 @@ public partial class SettingsViewModel : ObservableObject
     {
         try
         {
-            var connStr = DatabaseConfigViewModel.ReadConnectionStringFromConfig();
+            var (provider, connStr) = VideoRetentionPro.Infrastructure.Persistence.DatabaseConfiguration.ResolveSettings();
             if (string.IsNullOrWhiteSpace(connStr))
             {
                 DatabaseInfo = "No se encontró cadena de conexión en appsettings.json";
+                return;
+            }
+
+            if (string.Equals(provider, VideoRetentionPro.Infrastructure.Persistence.DatabaseConfiguration.ProviderSqlite, StringComparison.OrdinalIgnoreCase))
+            {
+                var sqliteBuilder = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder(connStr);
+                DatabaseInfo = $"SQLite Local | Archivo: {sqliteBuilder.DataSource}";
                 return;
             }
 
@@ -143,8 +150,8 @@ public partial class SettingsViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "No se pudo parsear la cadena de conexión de la base de datos");
-            DatabaseInfo = "Cadena de conexión configurada pero con formato personalizado";
+            _logger.LogWarning(ex, "No se pudo interpretar la cadena de conexión de la base de datos");
+            DatabaseInfo = "Cadena de conexión configurada con formato personalizado";
         }
     }
 

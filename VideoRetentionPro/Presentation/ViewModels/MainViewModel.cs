@@ -148,8 +148,18 @@ public partial class MainViewModel : ObservableObject
             UpdateHealthAlertsCount();
         };
 
+        var (dbProvider, _) = VideoRetentionPro.Infrastructure.Persistence.DatabaseConfiguration.ResolveSettings();
+        DatabaseStatusText = VideoRetentionPro.Infrastructure.Persistence.DatabaseConfiguration.GetDisplayLabel(
+            dbProvider,
+            VideoRetentionPro.Infrastructure.Persistence.DatabaseConfiguration.IsDemoMode);
+
+        if (VideoRetentionPro.Infrastructure.Persistence.DatabaseConfiguration.IsDemoMode)
+        {
+            Title = "VideoRetention Pro (Demo)";
+            NetworkStatusSummary = "Entorno de demostración (datos locales)";
+        }
+
         UpdateViewHeader(0);
-        _logger.LogInformation("MainViewModel inicializado con Sidebar corporativo.");
     }
 
     partial void OnSelectedTabIndexChanged(int value)

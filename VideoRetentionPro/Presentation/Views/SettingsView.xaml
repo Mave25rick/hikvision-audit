@@ -567,9 +567,9 @@
                              ============================================================ -->
                         <TabItem>
                             <StackPanel>
-                                <TextBlock Text="Base de Datos SQL Server" 
+                                <TextBlock Text="Base de Datos" 
                                            Style="{StaticResource SectionHeaderStyle}" />
-                                <TextBlock Text="Configuración y diagnóstico del repositorio central de auditorías y tiendas de VideoRetentionPro." 
+                                <TextBlock Text="Selección de motor (SQLite local o SQL Server) y diagnóstico del repositorio central." 
                                            Style="{StaticResource SecondaryTextStyle}" 
                                            Margin="0,0,0,16" />
 
@@ -577,7 +577,7 @@
                                     <StackPanel Margin="0,6">
                                         <DockPanel Margin="0,4">
                                             <Button DockPanel.Dock="Right" 
-                                                    Content="Configurar y Probar Conexión SQL..." 
+                                                    Content="Configurar y Probar Conexión..." 
                                                     Command="{Binding OpenDatabaseConfigCommand}" 
                                                     Style="{StaticResource SecondaryButtonStyle}" 
                                                     Padding="16,8" 

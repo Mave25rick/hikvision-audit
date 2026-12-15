@@ -801,4 +801,89 @@ public class RetentionAccuracyTests
         logs[0].RemoteIp.Should().BeEmpty();
         logs[0].Details.Should().Contain("Cuentas de Usuario");
     }
+
+    [Fact]
+    public void DatabaseConfiguration_ResolvesProvidersAndNormalizesSqlitePaths()
+    {
+        var defaultConfig = new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build();
+        var (defProvider, defConn) = VideoRetentionPro.Infrastructure.Persistence.DatabaseConfiguration.ResolveSettings(defaultConfig);
+        defProvider.Should().Be(VideoRetentionPro.Infrastructure.Persistence.DatabaseConfiguration.ProviderSqlite);
+        defConn.Should().Contain("hikvision-audit.db");
+
+        var sqliteRelConfig = Microsoft.Extensions.Configuration.MemoryConfigurationBuilderExtensions.AddInMemoryCollection(
+            new Microsoft.Extensions.Configuration.ConfigurationBuilder(),
+            new Dictionary<string, string?>
+            {
+                ["Database:Provider"] = "Sqlite",
+                ["ConnectionStrings:DefaultConnection"] = "Data Source=data/custom.db"
+            })
+            .Build();
+        var (relProvider, relConn) = VideoRetentionPro.Infrastructure.Persistence.DatabaseConfiguration.ResolveSettings(sqliteRelConfig);
+        relProvider.Should().Be(VideoRetentionPro.Infrastructure.Persistence.DatabaseConfiguration.ProviderSqlite);
+        var sqliteBuilder = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder(relConn);
+        System.IO.Path.IsPathRooted(sqliteBuilder.DataSource).Should().BeTrue();
+        sqliteBuilder.DataSource.Should().EndWith(System.IO.Path.Combine("data", "custom.db"));
+
+        var sqlServerInferredConfig = Microsoft.Extensions.Configuration.MemoryConfigurationBuilderExtensions.AddInMemoryCollection(
+            new Microsoft.Extensions.Configuration.ConfigurationBuilder(),
+            new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:DefaultConnection"] = "Server=localhost;Database=SampleDb;Trusted_Connection=True;"
+            })
+            .Build();
+        var (sqlProvider, _) = VideoRetentionPro.Infrastructure.Persistence.DatabaseConfiguration.ResolveSettings(sqlServerInferredConfig);
+        sqlProvider.Should().Be(VideoRetentionPro.Infrastructure.Persistence.DatabaseConfiguration.ProviderSqlServer);
+    }
+
+    [Fact]
+    public async Task Sqlite_InitializeAndDemoSeeder_CreatesWalSchemaAndTriggersPreventiveHealthAlert()
+    {
+        var tempDbPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hikaudit_test_{Guid.NewGuid():N}.db");
+        var connStr = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = tempDbPath }.ConnectionString;
+
+        try
+        {
+            var services = new ServiceCollection();
+            services.AddDbContext<VideoRetentionPro.Infrastructure.Persistence.RetentionContext>(opt =>
+                VideoRetentionPro.Infrastructure.Persistence.DatabaseConfiguration.ConfigureDbContext(
+                    opt,
+                    VideoRetentionPro.Infrastructure.Persistence.DatabaseConfiguration.ProviderSqlite,
+                    connStr));
+
+            using var provider = services.BuildServiceProvider();
+            var scopeFactory = provider.GetRequiredService<IServiceScopeFactory>();
+
+            using (var scope = scopeFactory.CreateScope())
+            {
+                var ctx = scope.ServiceProvider.GetRequiredService<VideoRetentionPro.Infrastructure.Persistence.RetentionContext>();
+                await VideoRetentionPro.Infrastructure.Persistence.DatabaseConfiguration.InitializeDatabaseAsync(
+                    ctx,
+                    VideoRetentionPro.Infrastructure.Persistence.DatabaseConfiguration.ProviderSqlite);
+
+                await VideoRetentionPro.Infrastructure.Persistence.DemoDataSeeder.SeedAsync(ctx);
+                await VideoRetentionPro.Infrastructure.Persistence.DemoDataSeeder.SeedAsync(ctx);
+
+                (await ctx.Stores.CountAsync()).Should().Be(6);
+                (await ctx.NvrDevices.CountAsync()).Should().Be(6);
+                (await ctx.DiskInventory.CountAsync()).Should().Be(6);
+                (await ctx.ConsolidatedReports.CountAsync()).Should().Be(1);
+                (await ctx.SecurityAlerts.CountAsync()).Should().Be(2);
+            }
+
+            var healthService = new VideoRetentionPro.Application.Inventory.HealthService(scopeFactory);
+            var alerts = await healthService.GetAlertsAsync();
+            alerts.Should().Contain(a => a.Category == "Disco" && a.Detail.Contains("Desgaste preventivo"));
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            foreach (var path in new[] { tempDbPath, tempDbPath + "-wal", tempDbPath + "-shm" })
+            {
+                if (System.IO.File.Exists(path))
+                {
+                    System.IO.File.Delete(path);
+                }
+            }
+        }
+    }
 }

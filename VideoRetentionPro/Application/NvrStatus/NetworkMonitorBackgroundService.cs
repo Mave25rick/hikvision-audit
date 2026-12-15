@@ -113,6 +113,12 @@ public class NetworkMonitorBackgroundService : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        if (VideoRetentionPro.Infrastructure.Persistence.DatabaseConfiguration.IsDemoMode)
+        {
+            _logger.LogInformation("NetworkMonitorBackgroundService desactivado en modo demostración.");
+            return;
+        }
+
         _logger.LogInformation("NetworkMonitorBackgroundService is starting.");
 
         await InterruptibleDelayAsync(TimeSpan.FromSeconds(3), stoppingToken);

@@ -32,31 +32,20 @@ public class RetentionContext : DbContext
     {
     }
 
-    private static IConfiguration? _configuration;
-
     /// <summary>
-    /// Invalida la configuración cacheada para que la próxima instancia
-    /// recargue la connection string desde appsettings.json.
-    /// Llamar después de actualizar appsettings.json (ej: DatabaseConfigForm).
+    /// Invalida la configuración cacheada para recargar el proveedor y la cadena de conexión.
     /// </summary>
     public static void ResetConfiguration()
     {
-        _configuration = null;
+        DatabaseConfiguration.ResetCache();
     }
 
     protected override void OnConfiguring(DbContextOptionsBuilder options)
     {
         if (!options.IsConfigured)
         {
-            if (_configuration == null)
-            {
-                _configuration = new ConfigurationBuilder()
-                    .SetBasePath(AppDomain.CurrentDomain.BaseDirectory)
-                    .AddJsonFile("appsettings.json", optional: false)
-                    .Build();
-            }
-                
-            options.UseSqlServer(_configuration.GetConnectionString("DefaultConnection"));
+            var (provider, connectionString) = DatabaseConfiguration.ResolveSettings();
+            DatabaseConfiguration.ConfigureDbContext(options, provider, connectionString);
         }
     }
 
