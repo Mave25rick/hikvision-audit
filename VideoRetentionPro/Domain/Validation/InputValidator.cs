@@ -309,6 +309,12 @@ public static class InputValidator
         var (ipValid, ipError) = ValidateIPv4(store.Ip);
         if (!ipValid) return (false, $"IP: {ipError}");
 
+        var (portValid, portError) = ValidatePort(store.Port);
+        if (!portValid) return (false, $"Puerto: {portError}");
+
+        var (protoValid, protoError) = ValidateProtocol(store.Protocol);
+        if (!protoValid) return (false, $"Protocolo: {protoError}");
+
         var (userValid, userError) = ValidateUsername(store.Username);
         if (!userValid) return (false, $"Usuario: {userError}");
 

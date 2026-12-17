@@ -124,6 +124,14 @@ public partial class ManualAnalysisEditorViewModel : ObservableObject
         HasSelectedChannel = value != null;
     }
 
+    private void OnChannelItemPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(ManualChannelResult.HasRecording) or nameof(ManualChannelResult.Status))
+        {
+            UpdateAreAllChannelsRecordingState();
+        }
+    }
+
     public async Task LoadAnalysisAsync()
     {
         try
@@ -139,7 +147,12 @@ public partial class ManualAnalysisEditorViewModel : ObservableObject
             var storeName = analysis.Store?.Name ?? analysis.StoreId;
             StoreInfo = $"Tienda: {storeName} | Total canales: {analysis.ChannelResults.Count}";
 
+            foreach (var old in Channels)
+            {
+                old.PropertyChanged -= OnChannelItemPropertyChanged;
+            }
             Channels.Clear();
+
             foreach (var c in analysis.ChannelResults.OrderBy(c => c.ChannelNumber))
             {
                 var ch = new ManualChannelResult
@@ -152,14 +165,7 @@ public partial class ManualAnalysisEditorViewModel : ObservableObject
                     Status = c.Status
                 };
 
-                ch.PropertyChanged += (s, e) =>
-                {
-                    if (e.PropertyName is nameof(ManualChannelResult.HasRecording) or nameof(ManualChannelResult.Status))
-                    {
-                        UpdateAreAllChannelsRecordingState();
-                    }
-                };
-
+                ch.PropertyChanged += OnChannelItemPropertyChanged;
                 Channels.Add(ch);
             }
 
@@ -186,14 +192,7 @@ public partial class ManualAnalysisEditorViewModel : ObservableObject
             Status = "OK"
         };
 
-        ch.PropertyChanged += (s, e) =>
-        {
-            if (e.PropertyName is nameof(ManualChannelResult.HasRecording) or nameof(ManualChannelResult.Status))
-            {
-                UpdateAreAllChannelsRecordingState();
-            }
-        };
-
+        ch.PropertyChanged += OnChannelItemPropertyChanged;
         Channels.Add(ch);
         UpdateAreAllChannelsRecordingState();
     }
@@ -203,13 +202,14 @@ public partial class ManualAnalysisEditorViewModel : ObservableObject
     {
         if (SelectedChannel != null)
         {
+            SelectedChannel.PropertyChanged -= OnChannelItemPropertyChanged;
             Channels.Remove(SelectedChannel);
             UpdateAreAllChannelsRecordingState();
         }
     }
 
     [RelayCommand]
-    private void ImportCsv()
+    private async Task ImportCsvAsync()
     {
         var openDialog = new OpenFileDialog
         {
@@ -221,7 +221,7 @@ public partial class ManualAnalysisEditorViewModel : ObservableObject
         {
             try
             {
-                var lines = File.ReadAllLines(openDialog.FileName);
+                var lines = await File.ReadAllLinesAsync(openDialog.FileName);
                 int imported = 0;
 
                 foreach (var line in lines.Skip(1))
@@ -246,10 +246,12 @@ public partial class ManualAnalysisEditorViewModel : ObservableObject
                         Status = status
                     };
 
+                    channel.PropertyChanged += OnChannelItemPropertyChanged;
                     Channels.Add(channel);
                     imported++;
                 }
 
+                UpdateAreAllChannelsRecordingState();
                 _dialogService.ShowMessage($"Importados {imported} canales desde CSV exitosamente.", "Importación");
             }
             catch (Exception ex)

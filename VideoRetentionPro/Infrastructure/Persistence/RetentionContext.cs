@@ -82,6 +82,9 @@ public class RetentionContext : DbContext
         modelBuilder.Entity<AnalysisRunEntity>()
             .HasIndex(a => a.ValidationStatus);
 
+        modelBuilder.Entity<AnalysisRunEntity>()
+            .HasIndex(a => new { a.ValidationStatus, a.ConsolidatedReportId, a.StartTime });
+
         // ConsolidatedReport indexes
         modelBuilder.Entity<ConsolidatedReportEntity>()
             .HasIndex(r => r.CreatedAt);
@@ -116,7 +119,6 @@ public class RetentionContext : DbContext
             .WithMany()
             .HasForeignKey(d => d.StoreId)
             .OnDelete(DeleteBehavior.Cascade);
-        modelBuilder.Entity<NvrDeviceEntity>().HasIndex(d => d.StoreId);
         modelBuilder.Entity<NvrDeviceEntity>().HasIndex(d => new { d.StoreId, d.SerialNumber });
 
         modelBuilder.Entity<CameraInventoryEntity>()
@@ -124,7 +126,6 @@ public class RetentionContext : DbContext
             .WithMany()
             .HasForeignKey(c => c.StoreId)
             .OnDelete(DeleteBehavior.Cascade);
-        modelBuilder.Entity<CameraInventoryEntity>().HasIndex(c => c.StoreId);
         modelBuilder.Entity<CameraInventoryEntity>().HasIndex(c => new { c.StoreId, c.ChannelNumber });
 
         modelBuilder.Entity<DiskInventoryEntity>()
@@ -132,7 +133,6 @@ public class RetentionContext : DbContext
             .WithMany()
             .HasForeignKey(d => d.StoreId)
             .OnDelete(DeleteBehavior.Cascade);
-        modelBuilder.Entity<DiskInventoryEntity>().HasIndex(d => d.StoreId);
         modelBuilder.Entity<DiskInventoryEntity>().HasIndex(d => new { d.StoreId, d.SlotId });
 
         // Cuentas de usuarios NVR: al borrar una tienda se borran sus cuentas registradas.
@@ -141,8 +141,7 @@ public class RetentionContext : DbContext
             .WithMany()
             .HasForeignKey(u => u.StoreId)
             .OnDelete(DeleteBehavior.Cascade);
-        modelBuilder.Entity<NvrUserAccountEntity>().HasIndex(u => u.StoreId);
-        modelBuilder.Entity<NvrUserAccountEntity>().HasIndex(u => new { u.StoreId, u.UserName });
+        modelBuilder.Entity<NvrUserAccountEntity>().HasIndex(u => new { u.StoreId, u.UserName }).IsUnique();
 
         // Alertas de seguridad
         modelBuilder.Entity<SecurityAlertEntity>()
@@ -150,7 +149,7 @@ public class RetentionContext : DbContext
             .WithMany()
             .HasForeignKey(a => a.StoreId)
             .OnDelete(DeleteBehavior.Cascade);
-        modelBuilder.Entity<SecurityAlertEntity>().HasIndex(a => a.StoreId);
+        modelBuilder.Entity<SecurityAlertEntity>().HasIndex(a => new { a.StoreId, a.IsResolved });
         modelBuilder.Entity<SecurityAlertEntity>().HasIndex(a => a.DetectedAt);
         modelBuilder.Entity<SecurityAlertEntity>().HasIndex(a => a.IsResolved);
 
@@ -160,9 +159,9 @@ public class RetentionContext : DbContext
             .WithMany()
             .HasForeignKey(s => s.StoreId)
             .OnDelete(DeleteBehavior.Cascade);
-        modelBuilder.Entity<NvrUserSessionHistoryEntity>().HasIndex(s => s.StoreId);
         modelBuilder.Entity<NvrUserSessionHistoryEntity>().HasIndex(s => new { s.StoreId, s.UserName, s.IsActive });
         modelBuilder.Entity<NvrUserSessionHistoryEntity>().HasIndex(s => new { s.StoreId, s.UserName, s.LoginTime });
+        modelBuilder.Entity<NvrUserSessionHistoryEntity>().HasIndex(s => new { s.CaptureSource, s.LastHeartbeatAt });
         modelBuilder.Entity<NvrUserSessionHistoryEntity>().HasIndex(s => s.LoginTime);
     }
 }

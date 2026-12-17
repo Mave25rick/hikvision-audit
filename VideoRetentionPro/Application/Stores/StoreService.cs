@@ -64,7 +64,10 @@ public class StoreService : BaseDbService, IStoreService
             existing.Ip = store.Ip;
             existing.Port = store.Port;
             existing.Username = store.Username;
-            existing.Password = store.Password;
+            if (!string.IsNullOrEmpty(store.Password))
+            {
+                existing.Password = store.Password;
+            }
             existing.Protocol = store.Protocol;
             existing.Enabled = store.Enabled;
             existing.UpdatedAt = DateTime.UtcNow;

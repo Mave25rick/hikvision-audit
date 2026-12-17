@@ -85,10 +85,17 @@ public class BinarySearchStrategy : ISearchStrategy
                 // Si el firmware recorta la respuesta al borde inferior solicitado, validar con un subrango interno
                 if (totalSpan > 4.0 && Math.Abs((firstClip.Value - low).TotalHours) <= 24.0)
                 {
-                    var (_, hasInner, innerClip) = await TryRangeSearchAsync(client, trackId, low.AddDays(1), mid, ct);
+                    var (innerOk, hasInner, innerClip) = await TryRangeSearchAsync(client, trackId, low.AddDays(1), mid, ct);
+                    if (!innerOk)
+                    {
+                        return bestFirstClip.HasValue ? (true, bestFirstClip) : (false, null);
+                    }
+
                     if (!hasInner || innerClip == null)
                     {
                         low = mid;
+                        if (bestFirstClip.HasValue && bestFirstClip.Value < low)
+                            bestFirstClip = null;
                         continue;
                     }
                     firstClip = innerClip;
@@ -100,10 +107,20 @@ public class BinarySearchStrategy : ISearchStrategy
             else
             {
                 low = mid;
+                if (bestFirstClip.HasValue && bestFirstClip.Value < low)
+                    bestFirstClip = null;
             }
         }
 
-        return (true, bestFirstClip ?? high);
+        if (!bestFirstClip.HasValue)
+        {
+            var (tailOk, tailHas, tailClip) = await TryRangeSearchAsync(client, trackId, low, high, ct);
+            if (!tailOk || !tailHas || tailClip == null)
+                return (false, null);
+            return (true, tailClip);
+        }
+
+        return (true, bestFirstClip.Value);
     }
 
     private async Task<(bool requestOk, bool hasRecordings, DateTime? firstClip)> TryRangeSearchAsync(

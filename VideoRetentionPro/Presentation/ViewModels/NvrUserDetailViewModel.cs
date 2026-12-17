@@ -103,13 +103,27 @@ public class UserCameraAccessItemViewModel
 /// <summary>
 /// ViewModel de la ventana de detalle forense de una cuenta NVR, incluyendo permisos por cámara e historial de sesiones.
 /// </summary>
-public partial class NvrUserDetailViewModel : ObservableObject
+public partial class NvrUserDetailViewModel : ObservableObject, IDisposable
 {
+    private static readonly SolidColorBrush RoleAdminBrush = CreateRoleFrozenBrush("#EF4444");
+    private static readonly SolidColorBrush RoleOperatorBrush = CreateRoleFrozenBrush("#3B82F6");
+    private static readonly SolidColorBrush RoleUserBrush = CreateRoleFrozenBrush("#10B981");
+    private static readonly SolidColorBrush RoleDefaultBrush = CreateRoleFrozenBrush("#6B7280");
+
+    private static SolidColorBrush CreateRoleFrozenBrush(string hex)
+    {
+        var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+        brush.Freeze();
+        return brush;
+    }
+
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly INvrUserManagementService _userService;
     private readonly IHikvisionApiService _apiService;
     private readonly IDialogService _dialogService;
     private readonly ILogger<NvrUserDetailViewModel> _logger;
+    private readonly CancellationTokenSource _lifetimeCts = new();
+    private bool _disposed;
 
     public NvrUserAccountItemViewModel UserItem { get; }
 
@@ -148,22 +162,13 @@ public partial class NvrUserDetailViewModel : ObservableObject
     public Brush StatusBadgeBackground => UserItem.StatusBadgeBackground;
     public Brush StatusBadgeForeground => UserItem.StatusBadgeForeground;
 
-    public Brush RoleBadgeBackground
+    public Brush RoleBadgeBackground => UserLevel.ToLowerInvariant() switch
     {
-        get
-        {
-            var hex = UserLevel.ToLowerInvariant() switch
-            {
-                "administrator" or "admin" => "#EF4444",
-                "operator" => "#3B82F6",
-                "user" => "#10B981",
-                _ => "#6B7280"
-            };
-            var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
-            b.Freeze();
-            return b;
-        }
-    }
+        "administrator" or "admin" => RoleAdminBrush,
+        "operator" => RoleOperatorBrush,
+        "user" => RoleUserBrush,
+        _ => RoleDefaultBrush
+    };
 
     public ObservableCollection<UserCameraAccessItemViewModel> CameraAccessList { get; } = new();
     public ObservableCollection<SecurityAlertEntity> RelatedAlerts { get; } = new();
@@ -211,6 +216,15 @@ public partial class NvrUserDetailViewModel : ObservableObject
 
     public event Action? RequestClose;
     public bool WasDeleted { get; private set; }
+    public bool HasStateChanged { get; private set; }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        try { _lifetimeCts.Cancel(); } catch { }
+        _lifetimeCts.Dispose();
+    }
 
     public NvrUserDetailViewModel(
         NvrUserAccountItemViewModel userItem,
@@ -436,11 +450,12 @@ public partial class NvrUserDetailViewModel : ObservableObject
 
             // 2. Consultar sesiones activas en vivo (onlineUser) en el NVR (si la cuenta no está retirada)
             var activeSessions = new List<NvrSession>();
-            if (!UserItem.IsRetired)
+            if (!UserItem.IsRetired && !_lifetimeCts.IsCancellationRequested)
             {
                 try
                 {
-                    using var activeCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                    using var activeCts = CancellationTokenSource.CreateLinkedTokenSource(_lifetimeCts.Token);
+                    activeCts.CancelAfter(TimeSpan.FromSeconds(5));
                     activeSessions = await _apiService.GetActiveSessionsAsync(client, activeCts.Token);
                 }
                 catch (Exception ex)
@@ -449,12 +464,15 @@ public partial class NvrUserDetailViewModel : ObservableObject
                 }
             }
 
+            if (_lifetimeCts.IsCancellationRequested) return;
+
             // 3. Consultar logs de operación del NVR (incluso si el usuario fue retirado, pues el NVR conserva su rastro forense de 30 días)
             var userLogs = new List<SecurityLogEventDto>();
             var allDeviceLogs = new List<SecurityLogEventDto>();
             try
             {
-                using var logsCts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+                using var logsCts = CancellationTokenSource.CreateLinkedTokenSource(_lifetimeCts.Token);
+                logsCts.CancelAfter(TimeSpan.FromSeconds(20));
                 allDeviceLogs = await _apiService.GetSecurityLogsAsync(client, DateTime.UtcNow.AddDays(-30), DateTime.UtcNow, logsCts.Token);
 
                 bool isAdminUser = string.Equals(UserName, "admin", StringComparison.OrdinalIgnoreCase) ||
@@ -635,11 +653,13 @@ public partial class NvrUserDetailViewModel : ObservableObject
                     }
                 }
 
-                if (sessionsAdded)
+                if (sessionsAdded && !_lifetimeCts.IsCancellationRequested)
                 {
                     await context.SaveChangesAsync();
                 }
             }
+
+            if (_lifetimeCts.IsCancellationRequested) return;
 
             // Completar metadatos de creación e IP de origen si aún no estaban registrados en la ficha
             if (!isAdmin && (string.IsNullOrWhiteSpace(UserItem.Entity.CreatedFromIp) || UserItem.Entity.CreatedAtOnDevice == null))
@@ -669,7 +689,7 @@ public partial class NvrUserDetailViewModel : ObservableObject
                     UserItem.Entity.FirstDetectedAt,
                     claimedSeconds);
 
-                if (!string.IsNullOrWhiteSpace(bestIp) || bestDate.HasValue)
+                if ((!string.IsNullOrWhiteSpace(bestIp) || bestDate.HasValue) && !_lifetimeCts.IsCancellationRequested)
                 {
                     var dbAccount = await context.NvrUsers.FirstOrDefaultAsync(u => u.Id == UserItem.Entity.Id);
                     if (dbAccount != null)
@@ -832,6 +852,7 @@ public partial class NvrUserDetailViewModel : ObservableObject
 
         if (!confirm) return;
 
+        try { _lifetimeCts.Cancel(); } catch { }
         IsLoading = true;
         StatusMessage = $"Eliminando '{UserName}' del grabador...";
 
@@ -841,6 +862,7 @@ public partial class NvrUserDetailViewModel : ObservableObject
             if (success)
             {
                 WasDeleted = true;
+                HasStateChanged = true;
                 _dialogService.ShowMessage(msg, "Cuenta Eliminada");
                 RequestClose?.Invoke();
             }
@@ -875,6 +897,7 @@ public partial class NvrUserDetailViewModel : ObservableObject
         bool success = await _userService.ResolveAlertAsync(alert.Id, "Consola Central", "Resuelta desde ventana de detalle de usuario.");
         if (success)
         {
+            HasStateChanged = true;
             RelatedAlerts.Remove(alert);
             HasRelatedAlerts = RelatedAlerts.Count > 0;
             _dialogService.ShowMessage("Alerta marcada como resuelta.", "Éxito");
@@ -901,6 +924,7 @@ public partial class NvrUserDetailViewModel : ObservableObject
             var (success, msg) = await _userService.AuthorizeUserAsync(StoreId, UserName, "Administrador Central", "Homologada y autorizada desde la consola central.");
             if (success)
             {
+                HasStateChanged = true;
                 UserItem.Entity.IsAuthorized = true;
                 UserItem.RefreshState();
 

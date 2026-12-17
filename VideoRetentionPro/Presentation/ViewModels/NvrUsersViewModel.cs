@@ -50,7 +50,10 @@ public partial class NvrUserAccountItemViewModel : ObservableObject
     public DateTime? CreatedAtOnDevice => Entity.CreatedAtOnDevice;
     public string CreatedByDeviceUser => string.IsNullOrWhiteSpace(Entity.CreatedByDeviceUser) ? "-" : Entity.CreatedByDeviceUser;
     public string CreatedFromIp => string.IsNullOrWhiteSpace(Entity.CreatedFromIp) ? "-" : Entity.CreatedFromIp;
-    public bool CanDelete => !IsRetired && !string.Equals(UserName, "admin", StringComparison.OrdinalIgnoreCase);
+    public bool CanDelete =>
+        !IsRetired &&
+        !IsFactoryAdmin &&
+        !string.Equals(UserName, Entity.Store?.Username, StringComparison.OrdinalIgnoreCase);
     public bool CanAuthorize => !IsAuthorized && !IsRetired;
     public bool CanSelect => !IsRetired && (CanDelete || CanAuthorize);
 
@@ -377,8 +380,14 @@ public partial class NvrUsersViewModel : ObservableObject
     [ObservableProperty]
     private string _forensicWorkerDetailText = "Comprobando estado del servicio 24/7...";
 
-    public bool HasLastBulkReport => !string.IsNullOrWhiteSpace(_userService.LastBulkReportFilePath) &&
-                                     System.IO.File.Exists(_userService.LastBulkReportFilePath);
+    [ObservableProperty]
+    private bool _hasLastBulkReport;
+
+    private void RefreshBulkReportState()
+    {
+        var path = _userService.LastBulkReportFilePath;
+        HasLastBulkReport = !string.IsNullOrWhiteSpace(path) && System.IO.File.Exists(path);
+    }
 
     public List<string> RoleFilters { get; } = new() { "Todos", "Administrator", "Operator", "User" };
     public List<string> StatusFilters { get; } = new() { "Todas las Cuentas Activas", "Solo Usuarios Temporales", "Solo Autorizados", "Historial de Retirados" };
@@ -389,7 +398,8 @@ public partial class NvrUsersViewModel : ObservableObject
         IStoreService storeService,
         IDialogService dialogService,
         IServiceProvider serviceProvider,
-        ILogger<NvrUsersViewModel> logger)
+        ILogger<NvrUsersViewModel> logger,
+        VideoRetentionPro.Application.Common.IEventAggregator? eventAggregator = null)
     {
         _userService = userService ?? throw new ArgumentNullException(nameof(userService));
         _exportService = exportService ?? throw new ArgumentNullException(nameof(exportService));
@@ -398,7 +408,32 @@ public partial class NvrUsersViewModel : ObservableObject
         _serviceProvider = serviceProvider ?? throw new ArgumentNullException(nameof(serviceProvider));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
+        eventAggregator?.Subscribe<VideoRetentionPro.Presentation.Events.ConfigurationChangedEventArgs>(evt =>
+        {
+            _ = System.Windows.Application.Current?.Dispatcher?.InvokeAsync(async () => await ReloadStoresFilterAsync());
+        });
+
         _ = LoadInitialDataAsync();
+    }
+
+    private async Task ReloadStoresFilterAsync()
+    {
+        try
+        {
+            var prevStoreId = SelectedStoreFilter?.Id ?? "";
+            var storesList = await _storeService.GetAllStoresAsync();
+            Stores.Clear();
+            Stores.Add(new StoreEntity { Id = "", Name = "Todas las tiendas" });
+            foreach (var s in storesList.OrderBy(s => s.Name))
+            {
+                Stores.Add(s);
+            }
+            SelectedStoreFilter = Stores.FirstOrDefault(s => s.Id == prevStoreId) ?? Stores.FirstOrDefault();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Error refrescando filtro de tiendas en usuarios");
+        }
     }
 
     [RelayCommand]
@@ -427,7 +462,7 @@ public partial class NvrUsersViewModel : ObservableObject
 
             // 4. Verificar estado real del servicio de monitoreo forense 24/7
             await RefreshForensicWorkerStatusAsync();
-            OnPropertyChanged(nameof(HasLastBulkReport));
+            RefreshBulkReportState();
         }
         catch (Exception ex)
         {
@@ -440,46 +475,69 @@ public partial class NvrUsersViewModel : ObservableObject
         }
     }
 
+    private void OnUserItemPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(NvrUserAccountItemViewModel.IsSelected))
+        {
+            UpdateSelectedCount();
+            UpdateAreAllUsersSelectedState();
+        }
+    }
+
     [RelayCommand]
     public async Task RefreshUsersListAsync()
     {
-        var rawUsers = await _userService.GetAllUsersAsync(includeRetired: true);
-        _allUsers = rawUsers.Select(u => new NvrUserAccountItemViewModel(u)).ToList();
-
-        foreach (var u in _allUsers)
+        try
         {
-            u.PropertyChanged += (s, e) =>
+            var rawUsers = await _userService.GetAllUsersAsync(includeRetired: true);
+            foreach (var old in _allUsers)
             {
-                if (e.PropertyName == nameof(NvrUserAccountItemViewModel.IsSelected))
-                {
-                    UpdateSelectedCount();
-                    UpdateAreAllUsersSelectedState();
-                }
-            };
-        }
+                old.PropertyChanged -= OnUserItemPropertyChanged;
+            }
 
-        TotalAccounts = _allUsers.Count(u => !u.IsRetired);
-        ApplyFilters();
+            _allUsers = rawUsers.Select(u => new NvrUserAccountItemViewModel(u)).ToList();
+
+            foreach (var u in _allUsers)
+            {
+                u.PropertyChanged += OnUserItemPropertyChanged;
+            }
+
+            TotalAccounts = _allUsers.Count(u => !u.IsRetired);
+            ApplyFilters();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error refrescando lista de cuentas NVR");
+            StatusMessage = $"Error al cargar cuentas: {ex.Message}";
+        }
     }
 
     [RelayCommand]
     public async Task RefreshAlertsListAsync()
     {
-        var alerts = await _userService.GetSecurityAlertsAsync(onlyUnresolved: true);
-        Alerts.Clear();
-        foreach (var a in alerts) Alerts.Add(a);
-
-        SecurityAlertsCount = Alerts.Count;
-        HasAlerts = SecurityAlertsCount > 0;
-
-        if (CurrentAlertIndex >= Alerts.Count)
+        try
         {
-            CurrentAlertIndex = Math.Max(0, Alerts.Count - 1);
-        }
+            var alerts = await _userService.GetSecurityAlertsAsync(onlyUnresolved: true);
+            Alerts.Clear();
+            foreach (var a in alerts) Alerts.Add(a);
 
-        FeaturedAlert = Alerts.Count > 0 ? Alerts[CurrentAlertIndex] : null;
-        OnPropertyChanged(nameof(AlertIndexDisplay));
-        OnPropertyChanged(nameof(CanNavigateAlerts));
+            SecurityAlertsCount = Alerts.Count;
+            HasAlerts = SecurityAlertsCount > 0;
+
+            if (CurrentAlertIndex >= Alerts.Count)
+            {
+                CurrentAlertIndex = Math.Max(0, Alerts.Count - 1);
+            }
+
+            FeaturedAlert = Alerts.Count > 0 ? Alerts[CurrentAlertIndex] : null;
+            OnPropertyChanged(nameof(AlertIndexDisplay));
+            OnPropertyChanged(nameof(CanNavigateAlerts));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error refrescando alertas de seguridad");
+            StatusMessage = $"Error al cargar alertas: {ex.Message}";
+        }
     }
 
     [RelayCommand]
@@ -640,15 +698,16 @@ public partial class NvrUsersViewModel : ObservableObject
 
         try
         {
+            IProgress<string> uiProgress = new Progress<string>(msg => StatusMessage = msg);
             var result = await _userService.SyncAndAuditAllStoresAsync((done, total, msg) =>
             {
-                StatusMessage = $"Auditando grabadores ({done}/{total}): {msg}";
+                uiProgress.Report($"Auditando grabadores ({done}/{total}): {msg}");
             });
 
             await RefreshUsersListAsync();
             await RefreshAlertsListAsync();
             await RefreshForensicWorkerStatusAsync();
-            OnPropertyChanged(nameof(HasLastBulkReport));
+            RefreshBulkReportState();
 
             StatusMessage = $"Auditoría completada: {result.SucceededCount} OK, {result.FailedCount} sin respuesta.";
 
@@ -695,10 +754,18 @@ public partial class NvrUsersViewModel : ObservableObject
 
         if (!confirm) return;
 
-        bool success = await _userService.ResolveAlertAsync(alert.Id, "Administrador Central", "Marcada como resuelta desde la consola.");
-        if (success)
+        try
         {
-            await RefreshAlertsListAsync();
+            bool success = await _userService.ResolveAlertAsync(alert.Id, "Administrador Central", "Marcada como resuelta desde la consola.");
+            if (success)
+            {
+                await RefreshAlertsListAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error resolviendo alerta {AlertId}", alert.Id);
+            _dialogService.ShowError($"Error al resolver la alerta: {ex.Message}", "Error");
         }
     }
 
@@ -913,14 +980,16 @@ public partial class NvrUsersViewModel : ObservableObject
                 Targets = selected.Select(s => (s.StoreId, s.UserName)).ToList()
             };
 
+            IProgress<string> uiProgress = new Progress<string>(msg => StatusMessage = msg);
             var result = await _userService.BulkDeleteUsersAsync(req, (done, total, msg) =>
             {
-                StatusMessage = $"Progreso de borrado ({done}/{total}): {msg}";
+                uiProgress.Report($"Progreso de borrado ({done}/{total}): {msg}");
             });
 
             // Remover elementos de la vista de inmediato
             foreach (var user in selected)
             {
+                user.PropertyChanged -= OnUserItemPropertyChanged;
                 _allUsers.Remove(user);
                 FilteredUsers.Remove(user);
             }
@@ -930,7 +999,7 @@ public partial class NvrUsersViewModel : ObservableObject
             // Sincronizar estado completo desde la base de datos
             await RefreshUsersListAsync();
             await RefreshAlertsListAsync();
-            OnPropertyChanged(nameof(HasLastBulkReport));
+            RefreshBulkReportState();
 
             _dialogService.ShowMessage(
                 $"Operación completada:\n\n" +

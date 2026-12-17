@@ -166,16 +166,16 @@ public partial class StoreGroupManagementViewModel : ObservableObject
     {
         if (SelectedGroup == null) return;
 
-        var count = await _groupService.GetStoreCountByGroupAsync(SelectedGroup.Id);
-        var msg = count > 0
-            ? $"El grupo \"{SelectedGroup.Name}\" tiene {count} tienda(s) asignada(s).\nSi lo elimina, esas tiendas quedarán sin grupo.\n\n¿Continuar?"
-            : $"¿Eliminar el grupo \"{SelectedGroup.Name}\"?";
-
-        if (!_dialogService.Confirm(msg, "Confirmar Eliminación"))
-            return;
-
         try
         {
+            var count = await _groupService.GetStoreCountByGroupAsync(SelectedGroup.Id);
+            var msg = count > 0
+                ? $"El grupo \"{SelectedGroup.Name}\" tiene {count} tienda(s) asignada(s).\nSi lo elimina, esas tiendas quedarán sin grupo.\n\n¿Continuar?"
+                : $"¿Eliminar el grupo \"{SelectedGroup.Name}\"?";
+
+            if (!_dialogService.Confirm(msg, "Confirmar Eliminación"))
+                return;
+
             await _groupService.DeleteGroupAsync(SelectedGroup.Id);
             await LoadGroupsAsync();
         }

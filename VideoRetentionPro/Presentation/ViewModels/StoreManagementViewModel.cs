@@ -362,6 +362,7 @@ public partial class StoreManagementViewModel : ObservableObject, IDisposable
 
             window.ShowDialog();
             await LoadStoresAsync();
+            _eventAggregator.Publish(new ConfigurationChangedEventArgs());
         }
         catch (Exception ex)
         {
@@ -469,12 +470,14 @@ public partial class StoreManagementViewModel : ObservableObject, IDisposable
 
         try
         {
-            _dialogService.ShowMessage($"Iniciando diagnóstico para {SelectedStore.Name}...", "Diagnóstico");
+            StatusBarText = $"Ejecutando diagnóstico para {SelectedStore.Name}...";
             var report = await _apiService.DiagnoseSessionConnectivityAsync(SelectedStore.Entity);
+            StatusBarText = "Diagnóstico completado.";
             _dialogService.ShowMessage(report, "Resultado del Diagnóstico");
         }
         catch (Exception ex)
         {
+            StatusBarText = "Error en diagnóstico.";
             _logger.LogError(ex, "Error diagnosticando tienda");
             _dialogService.ShowError($"Error diagnosticando tienda: {ex.Message}", "Error");
         }
@@ -522,6 +525,7 @@ public partial class StoreManagementViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
+            store.SetEnabledDirect(!store.Enabled);
             _logger.LogError(ex, "Error actualizando estado de tienda {Id}", store.Id);
             _dialogService.ShowError($"Error actualizando estado de tienda: {ex.Message}", "Error");
         }
@@ -533,7 +537,7 @@ public partial class StoreManagementViewModel : ObservableObject, IDisposable
     {
         try
         {
-            System.Windows.Application.Current?.Dispatcher?.Invoke(() =>
+            _ = System.Windows.Application.Current?.Dispatcher?.InvokeAsync(() =>
             {
                 var vm = _allStores.FirstOrDefault(x => x.Id == e.StoreId);
                 vm?.UpdateStatus(e.IsOnline, e.SessionCount);
@@ -559,7 +563,7 @@ public partial class StoreManagementViewModel : ObservableObject, IDisposable
                     new List<StoreEntity> { vm.Entity },
                     (id, isOnline, sessionCount) =>
                     {
-                        System.Windows.Application.Current?.Dispatcher?.Invoke(() =>
+                        _ = System.Windows.Application.Current?.Dispatcher?.InvokeAsync(() =>
                         {
                             var target = _allStores.FirstOrDefault(x => x.Id == id);
                             target?.UpdateStatus(isOnline, sessionCount);

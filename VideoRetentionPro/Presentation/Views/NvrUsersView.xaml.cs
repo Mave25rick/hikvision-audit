@@ -33,6 +33,13 @@ public partial class NvrUsersView : UserControl
 
     private void DataGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
+        if (sender is not DataGrid grid ||
+            ItemsControl.ContainerFromElement(grid, e.OriginalSource as DependencyObject) is not DataGridRow ||
+            e.OriginalSource is System.Windows.Controls.Primitives.ToggleButton)
+        {
+            return;
+        }
+
         if (DataContext is NvrUsersViewModel vm && vm.SelectedUser != null)
         {
             vm.ViewUserDetailCommand.Execute(vm.SelectedUser);
@@ -58,7 +65,7 @@ public partial class NvrUsersView : UserControl
 
             window.ShowDialog();
 
-            if (vm.WasDeleted)
+            if (vm.WasDeleted || vm.HasStateChanged)
             {
                 try
                 {
@@ -67,7 +74,7 @@ public partial class NvrUsersView : UserControl
                 }
                 catch (System.Exception ex)
                 {
-                    logger.LogError(ex, "Error al refrescar la lista de usuarios tras eliminar cuenta");
+                    logger.LogError(ex, "Error al refrescar la lista de usuarios tras actualizar cuenta");
                 }
             }
         }

@@ -51,29 +51,27 @@ public class AnalysisReviewService : BaseDbService
     {
         return await ExecuteWithContextAsync(async context =>
         {
-            var analyses = await context.AnalysisRuns
-                .Include(a => a.Store)
-                .Include(a => a.ChannelResults)
+            return await context.AnalysisRuns
+                .AsNoTracking()
                 .Where(a => a.ValidationStatus == "PENDIENTE_REVISION")
                 .OrderByDescending(a => a.StartTime)
+                .Select(a => new AnalysisReviewItemDto
+                {
+                    AnalysisId = a.Id,
+                    StoreId = a.StoreId,
+                    StoreName = a.Store != null ? a.Store.Name : a.StoreId,
+                    AnalysisDate = a.StartTime,
+                    Status = a.Status,
+                    ValidationStatus = a.ValidationStatus,
+                    AnalysisType = a.AnalysisType,
+                    IntegrityMode = a.IntegrityMode,
+                    AvgContinuityPercentage = a.AvgContinuityPercentage,
+                    TotalChannels = a.TotalChannels,
+                    ValidChannels = a.ValidChannels,
+                    AvgRetentionDays = a.AvgRetentionDays,
+                    IsManuallyEdited = a.IsManuallyEdited
+                })
                 .ToListAsync();
-            
-            return analyses.Select(a => new AnalysisReviewItemDto
-            {
-                AnalysisId = a.Id,
-                StoreId = a.StoreId,
-                StoreName = a.Store.Name,
-                AnalysisDate = a.StartTime,
-                Status = a.Status,
-                ValidationStatus = a.ValidationStatus,
-                AnalysisType = a.AnalysisType,
-                IntegrityMode = a.IntegrityMode,
-                AvgContinuityPercentage = a.AvgContinuityPercentage,
-                TotalChannels = a.TotalChannels,
-                ValidChannels = a.ValidChannels,
-                AvgRetentionDays = a.AvgRetentionDays,
-                IsManuallyEdited = a.IsManuallyEdited
-            }).ToList();
         });
     }
 
@@ -82,34 +80,37 @@ public class AnalysisReviewService : BaseDbService
     /// </summary>
     public async Task<List<AnalysisReviewItemDto>> GetApprovedAnalysesAsync(DateTime periodStart, DateTime periodEnd)
     {
+        var effectiveEnd = periodEnd.TimeOfDay == TimeSpan.Zero
+            ? periodEnd.Date.AddDays(1).AddTicks(-1)
+            : periodEnd;
+
         return await ExecuteWithContextAsync(async context =>
         {
-            var analyses = await context.AnalysisRuns
-                .Include(a => a.Store)
+            return await context.AnalysisRuns
+                .AsNoTracking()
                 .Where(a => 
                     a.ValidationStatus == "APROBADA" &&
                     a.StartTime >= periodStart &&
-                    a.StartTime <= periodEnd &&
+                    a.StartTime <= effectiveEnd &&
                     a.ConsolidatedReportId == null)
                 .OrderBy(a => a.Store.Name)
+                .Select(a => new AnalysisReviewItemDto
+                {
+                    AnalysisId = a.Id,
+                    StoreId = a.StoreId,
+                    StoreName = a.Store != null ? a.Store.Name : a.StoreId,
+                    AnalysisDate = a.StartTime,
+                    Status = a.Status,
+                    ValidationStatus = a.ValidationStatus,
+                    AnalysisType = a.AnalysisType,
+                    IntegrityMode = a.IntegrityMode,
+                    AvgContinuityPercentage = a.AvgContinuityPercentage,
+                    TotalChannels = a.TotalChannels,
+                    ValidChannels = a.ValidChannels,
+                    AvgRetentionDays = a.AvgRetentionDays,
+                    IsManuallyEdited = a.IsManuallyEdited
+                })
                 .ToListAsync();
-            
-            return analyses.Select(a => new AnalysisReviewItemDto
-            {
-                AnalysisId = a.Id,
-                StoreId = a.StoreId,
-                StoreName = a.Store.Name,
-                AnalysisDate = a.StartTime,
-                Status = a.Status,
-                ValidationStatus = a.ValidationStatus,
-                AnalysisType = a.AnalysisType,
-                IntegrityMode = a.IntegrityMode,
-                AvgContinuityPercentage = a.AvgContinuityPercentage,
-                TotalChannels = a.TotalChannels,
-                ValidChannels = a.ValidChannels,
-                AvgRetentionDays = a.AvgRetentionDays,
-                IsManuallyEdited = a.IsManuallyEdited
-            }).ToList();
         });
     }
 
@@ -320,6 +321,7 @@ public class AnalysisReviewService : BaseDbService
         return await ExecuteWithContextAsync(async context =>
         {
             return await context.AnalysisRuns
+                .AsNoTracking()
                 .Include(a => a.Store)
                 .Include(a => a.ChannelResults)
                 .FirstOrDefaultAsync(a => a.Id == analysisId);
@@ -344,6 +346,11 @@ public class AnalysisReviewService : BaseDbService
                 var storeId = group.Key;
                 var storeResults = group.ToList();
 
+                var activeChannels = storeResults
+                    .Where(r => !string.Equals(r.Status, "NO VIDEO", StringComparison.OrdinalIgnoreCase) &&
+                                !string.Equals(r.Status, "NO_VIDEO", StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+
                 var analysisRun = new AnalysisRunEntity
                 {
                     StoreId = storeId,
@@ -355,14 +362,12 @@ public class AnalysisReviewService : BaseDbService
                     IntegrityMode = _appSettings.AnalysisIntegrityMode,
                     TotalChannels = storeResults.Count,
                     ValidChannels = storeResults.Count(r => r.Status == "OK"),
-                    AvgRetentionDays = storeResults
-                        .Where(r => r.RetentionDays > 0)
-                        .DefaultIfEmpty()
-                        .Average(r => r?.RetentionDays ?? 0),
-                    AvgContinuityPercentage = storeResults
-                        .Where(r => r.ContinuityPercentage > 0)
-                        .DefaultIfEmpty()
-                        .Average(r => r?.ContinuityPercentage ?? 100.0)
+                    AvgRetentionDays = activeChannels.Count > 0
+                        ? activeChannels.Average(r => (double)r.RetentionDays)
+                        : 0.0,
+                    AvgContinuityPercentage = activeChannels.Count > 0
+                        ? activeChannels.Average(r => r.ContinuityPercentage)
+                        : 0.0
                 };
 
                 foreach (var r in storeResults)
@@ -408,6 +413,34 @@ public class AnalysisReviewService : BaseDbService
         if (_apiService == null || _integrityService == null)
             throw new InvalidOperationException("Servicios de comunicación e integridad no inicializados");
 
+        var snapshot = await ExecuteWithContextAsync(async context =>
+            await context.AnalysisRuns
+                .AsNoTracking()
+                .Include(a => a.Store)
+                .Include(a => a.ChannelResults)
+                .FirstOrDefaultAsync(a => a.Id == analysisId, ct));
+
+        if (snapshot == null)
+            throw new NotFoundException($"Análisis con ID {analysisId} no encontrado");
+
+        var store = snapshot.Store;
+        var nvr = NvrConfig.FromStore(store);
+        var client = _apiService.CreateAuthenticatedClient(nvr);
+
+        progressCallback?.Invoke($"Iniciando auditoría profunda para tienda {store.Name}...");
+
+        var channelUpdates = new Dictionary<int, VideoRetentionPro.Application.Analysis.RecordingIntegrityResult>();
+        foreach (var ch in snapshot.ChannelResults.Where(c => c.FirstClipDate.HasValue && c.FirstClipDate != DateTime.MinValue))
+        {
+            ct.ThrowIfCancellationRequested();
+            progressCallback?.Invoke($"Auditando día a día Canal {ch.ChannelNumber} ({ch.ChannelName})...");
+
+            var trackId = ch.TrackId > 0 ? ch.TrackId : ch.ChannelNumber * 100 + 1;
+            var integrity = await _integrityService.EvaluateChannelIntegrityAsync(
+                client, trackId, ch.FirstClipDate!.Value, Domain.Enums.IntegrityAnalysisMode.DeepAudit, ct, progressCallback);
+            channelUpdates[ch.Id] = integrity;
+        }
+
         return await ExecuteWithContextAsync(async context =>
         {
             var analysis = await context.AnalysisRuns
@@ -418,21 +451,11 @@ public class AnalysisReviewService : BaseDbService
             if (analysis == null)
                 throw new NotFoundException($"Análisis con ID {analysisId} no encontrado");
 
-            var store = analysis.Store;
-            var nvr = NvrConfig.FromStore(store);
-            using var client = _apiService.CreateAuthenticatedClient(nvr);
-
-            progressCallback?.Invoke($"Iniciando auditoría profunda para tienda {store.Name}...");
-
             int updatedChannels = 0;
-            foreach (var ch in analysis.ChannelResults.Where(c => c.FirstClipDate.HasValue && c.FirstClipDate != DateTime.MinValue))
+            foreach (var ch in analysis.ChannelResults)
             {
-                ct.ThrowIfCancellationRequested();
-                progressCallback?.Invoke($"Auditando día a día Canal {ch.ChannelNumber} ({ch.ChannelName})...");
-
-                var trackId = ch.TrackId > 0 ? ch.TrackId : ch.ChannelNumber * 100 + 1;
-                var integrity = await _integrityService.EvaluateChannelIntegrityAsync(
-                    client, trackId, ch.FirstClipDate!.Value, Domain.Enums.IntegrityAnalysisMode.DeepAudit, ct, progressCallback);
+                if (!channelUpdates.TryGetValue(ch.Id, out var integrity))
+                    continue;
 
                 ch.LastClipDate = integrity.LastClip;
                 ch.RetentionDays = integrity.EffectiveRetentionDays;
@@ -445,15 +468,19 @@ public class AnalysisReviewService : BaseDbService
                 updatedChannels++;
             }
 
+            var evaluatedChannels = analysis.ChannelResults
+                .Where(c => !string.Equals(c.Status, "NO VIDEO", StringComparison.OrdinalIgnoreCase) &&
+                            !string.Equals(c.Status, "NO_VIDEO", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
             analysis.IntegrityMode = Domain.Enums.IntegrityAnalysisMode.DeepAudit;
-            analysis.AvgRetentionDays = analysis.ChannelResults
-                .Where(c => c.RetentionDays > 0)
-                .DefaultIfEmpty()
-                .Average(c => c?.RetentionDays ?? 0);
-            analysis.AvgContinuityPercentage = analysis.ChannelResults
-                .Where(c => c.ContinuityPercentage.HasValue && c.ContinuityPercentage > 0)
-                .DefaultIfEmpty()
-                .Average(c => c?.ContinuityPercentage ?? 100.0);
+            analysis.ValidChannels = analysis.ChannelResults.Count(c => c.Status == "OK");
+            analysis.AvgRetentionDays = evaluatedChannels.Count > 0
+                ? evaluatedChannels.Average(c => (double)c.RetentionDays)
+                : 0.0;
+            analysis.AvgContinuityPercentage = evaluatedChannels.Count > 0
+                ? evaluatedChannels.Average(c => c.ContinuityPercentage ?? 0.0)
+                : 0.0;
 
             await context.SaveChangesAsync(ct);
             progressCallback?.Invoke($"Auditoría profunda completada para {updatedChannels} canales.");

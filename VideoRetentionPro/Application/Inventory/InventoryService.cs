@@ -123,31 +123,46 @@ public class InventoryService : BaseDbService
     {
         return ExecuteWithContextAsync(async context =>
         {
-            foreach (var edit in cameras)
+            var camList = cameras?.ToList() ?? [];
+            if (camList.Count > 0)
             {
-                var entity = await context.CameraInventory.FindAsync(edit.Id);
-                if (entity == null) continue;
-                if (edit.Serial != null) entity.SerialNumber = edit.Serial;
-                if (edit.Model != null) entity.Model = edit.Model;
-                entity.Notes = edit.Notes;
+                var camIds = camList.Select(e => e.Id).Distinct().ToList();
+                var camMap = await context.CameraInventory.Where(c => camIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id);
+                foreach (var edit in camList)
+                {
+                    if (!camMap.TryGetValue(edit.Id, out var entity)) continue;
+                    if (edit.Serial != null) entity.SerialNumber = edit.Serial;
+                    if (edit.Model != null) entity.Model = edit.Model;
+                    entity.Notes = edit.Notes;
+                }
             }
 
-            foreach (var edit in disks)
+            var diskList = disks?.ToList() ?? [];
+            if (diskList.Count > 0)
             {
-                var entity = await context.DiskInventory.FindAsync(edit.Id);
-                if (entity == null) continue;
-                if (edit.Serial != null) entity.SerialNumber = edit.Serial;
-                if (edit.Model != null) entity.Model = edit.Model;
-                entity.Notes = edit.Notes;
+                var diskIds = diskList.Select(e => e.Id).Distinct().ToList();
+                var diskMap = await context.DiskInventory.Where(d => diskIds.Contains(d.Id)).ToDictionaryAsync(d => d.Id);
+                foreach (var edit in diskList)
+                {
+                    if (!diskMap.TryGetValue(edit.Id, out var entity)) continue;
+                    if (edit.Serial != null) entity.SerialNumber = edit.Serial;
+                    if (edit.Model != null) entity.Model = edit.Model;
+                    entity.Notes = edit.Notes;
+                }
             }
 
-            foreach (var edit in recorders)
+            var recList = recorders?.ToList() ?? [];
+            if (recList.Count > 0)
             {
-                var entity = await context.NvrDevices.FindAsync(edit.Id);
-                if (entity == null) continue;
-                if (edit.Serial != null) entity.SerialNumber = edit.Serial;
-                if (edit.Model != null) entity.Model = edit.Model;
-                entity.Notes = edit.Notes;
+                var recIds = recList.Select(e => e.Id).Distinct().ToList();
+                var recMap = await context.NvrDevices.Where(r => recIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id);
+                foreach (var edit in recList)
+                {
+                    if (!recMap.TryGetValue(edit.Id, out var entity)) continue;
+                    if (edit.Serial != null) entity.SerialNumber = edit.Serial;
+                    if (edit.Model != null) entity.Model = edit.Model;
+                    entity.Notes = edit.Notes;
+                }
             }
 
             await context.SaveChangesAsync();

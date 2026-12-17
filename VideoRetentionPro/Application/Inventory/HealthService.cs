@@ -41,28 +41,28 @@ public class HealthService : BaseDbService
             string StoreName(string id) => storeNames.TryGetValue(id, out var n) ? n : id;
 
             var alerts = new List<HealthAlert>();
-            var allStoreIds = storeNames.Keys.ToHashSet();
 
-            // Grabadores no detectados en el último escaneo
+            // Grabadores no detectados en el último escaneo (filtrado directo en SQL)
             var recorders = await context.NvrDevices.AsNoTracking()
-                .Where(r => !r.IsRetired && allStoreIds.Contains(r.StoreId)).ToListAsync();
+                .Where(r => !r.IsRetired && !r.IsCurrentlyDetected && context.Stores.Any(s => s.Id == r.StoreId))
+                .ToListAsync();
             foreach (var r in recorders)
             {
-                if (!r.IsCurrentlyDetected)
-                    alerts.Add(new HealthAlert
-                    {
-                        Severity = "Alta",
-                        Category = "Grabador",
-                        StoreName = StoreName(r.StoreId),
-                        Item = string.IsNullOrWhiteSpace(r.DeviceName) ? r.Model : r.DeviceName,
-                        Detail = "No detectado en el último escaneo",
-                        LastSeen = r.LastSeen
-                    });
+                alerts.Add(new HealthAlert
+                {
+                    Severity = "Alta",
+                    Category = "Grabador",
+                    StoreName = StoreName(r.StoreId),
+                    Item = string.IsNullOrWhiteSpace(r.DeviceName) ? r.Model : r.DeviceName,
+                    Detail = "No detectado en el último escaneo",
+                    LastSeen = r.LastSeen
+                });
             }
 
-            // Cámaras: no detectadas (alta) o sin señal (media).
+            // Cámaras: no detectadas (alta) o sin señal (media), filtrado directo en SQL
             var cameras = await context.CameraInventory.AsNoTracking()
-                .Where(c => !c.IsRetired && allStoreIds.Contains(c.StoreId)).ToListAsync();
+                .Where(c => !c.IsRetired && (!c.IsCurrentlyDetected || !c.IsOnline) && context.Stores.Any(s => s.Id == c.StoreId))
+                .ToListAsync();
             foreach (var c in cameras)
             {
                 var item = $"Canal {c.ChannelNumber}" +
@@ -90,9 +90,10 @@ public class HealthService : BaseDbService
                     });
             }
 
-            // Discos: estado anómalo o no detectado (evita alertas duplicadas para el mismo disco).
+            // Discos: estado anómalo, desgaste >= 4 años o no detectado
             var disks = await context.DiskInventory.AsNoTracking()
-                .Where(d => !d.IsRetired && allStoreIds.Contains(d.StoreId)).ToListAsync();
+                .Where(d => !d.IsRetired && context.Stores.Any(s => s.Id == d.StoreId))
+                .ToListAsync();
             foreach (var d in disks)
             {
                 var status = (d.Status ?? "").Trim().ToLowerInvariant();

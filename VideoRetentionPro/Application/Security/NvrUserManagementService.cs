@@ -178,8 +178,9 @@ public class NvrUserManagementService : BaseDbService, INvrUserManagementService
                 // Persistir en Base de Datos como cuenta autorizada
                 await ExecuteWithContextAsync(async context =>
                 {
+                    var normalizedUserLower = request.UserName.Trim().ToLower();
                     var existing = await context.NvrUsers
-                        .FirstOrDefaultAsync(u => u.StoreId == storeId && u.UserName == request.UserName, ct);
+                        .FirstOrDefaultAsync(u => u.StoreId == storeId && u.UserName.ToLower() == normalizedUserLower, ct);
 
                     string allowedChannelsStr = "*";
                     if (!string.Equals(request.UserLevel, "Administrator", StringComparison.OrdinalIgnoreCase) &&
@@ -502,7 +503,7 @@ public class NvrUserManagementService : BaseDbService, INvrUserManagementService
             var recentLogs = new List<SecurityLogEventDto>();
             try
             {
-                recentLogs = await _apiService.GetSecurityLogsAsync(client, DateTime.UtcNow.AddDays(-30), DateTime.UtcNow, ct);
+                recentLogs = await _apiService.GetSecurityLogsAsync(client, DateTime.UtcNow.AddDays(-30), DateTime.UtcNow, ct) ?? new List<SecurityLogEventDto>();
             }
             catch (Exception ex)
             {
@@ -525,7 +526,28 @@ public class NvrUserManagementService : BaseDbService, INvrUserManagementService
                     .Where(u => u.StoreId == storeId)
                     .ToListAsync(ct);
 
-                var dbUsersDict = dbUsers.ToDictionary(u => u.UserName, StringComparer.OrdinalIgnoreCase);
+                var dbUsersDict = dbUsers
+                    .GroupBy(u => u.UserName, StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(
+                        g => g.Key,
+                        g => g.OrderByDescending(x => !x.IsRetired).ThenByDescending(x => x.LastSeenAt).First(),
+                        StringComparer.OrdinalIgnoreCase);
+
+                var minRecentLogUtc = recentLogs.Count > 0
+                    ? recentLogs.Min(l => l.Timestamp.ToUniversalTime()).AddMinutes(-5)
+                    : DateTime.UtcNow;
+
+                var existingStoreSessions = recentLogs.Count > 0
+                    ? await context.NvrUserSessions
+                        .AsNoTracking()
+                        .Where(s => s.StoreId == storeId && s.LoginTime >= minRecentLogUtc)
+                        .Select(s => new { s.UserName, s.RemoteIp, s.LoginTime })
+                        .ToListAsync(ct)
+                    : [];
+
+                var openStoreAlerts = await context.SecurityAlerts
+                    .Where(a => a.StoreId == storeId && !a.IsResolved)
+                    .ToListAsync(ct);
 
                 // Capturar la última marca de auditoría previa de este grabador ANTES de mutar LastSeenAt en el bucle:
                 // cualquier cuenta nueva descubierta hoy necesariamente fue creada después de la última auditoría exitosa.
@@ -596,12 +618,10 @@ public class NvrUserManagementService : BaseDbService, INvrUserManagementService
                                     string.Equals(s.UserName, liveUser.UserName, StringComparison.OrdinalIgnoreCase) &&
                                     string.Equals(s.RemoteIp, uLogIp, StringComparison.OrdinalIgnoreCase) &&
                                     Math.Abs((s.LoginTime - uLogUtc).TotalMinutes) <= 5)
-                                || await context.NvrUserSessions.AnyAsync(s =>
-                                    s.StoreId == storeId &&
-                                    s.UserName == liveUser.UserName &&
-                                    s.RemoteIp == uLogIp &&
-                                    s.LoginTime >= uLogUtc.AddMinutes(-5) &&
-                                    s.LoginTime <= uLogUtc.AddMinutes(5), ct);
+                                || existingStoreSessions.Any(s =>
+                                    string.Equals(s.UserName, liveUser.UserName, StringComparison.OrdinalIgnoreCase) &&
+                                    string.Equals(s.RemoteIp, uLogIp, StringComparison.OrdinalIgnoreCase) &&
+                                    Math.Abs((s.LoginTime - uLogUtc).TotalMinutes) <= 5);
 
                             if (!sessionExists)
                             {
@@ -668,8 +688,8 @@ public class NvrUserManagementService : BaseDbService, INvrUserManagementService
                         // Si existía una alerta sin IP para este usuario y ahora tenemos IP forense, enriquecer la descripción de la alerta
                         if (!string.IsNullOrWhiteSpace(resolvedIp))
                         {
-                            var openAlert = await context.SecurityAlerts
-                                .FirstOrDefaultAsync(a => a.StoreId == storeId && !a.IsResolved && a.Title.Contains(liveUser.UserName), ct);
+                            var openAlert = openStoreAlerts
+                                .FirstOrDefault(a => IsAlertMatchingUser(a.Title, liveUser.UserName));
                             if (openAlert != null && openAlert.Description.Contains("No se encontró registro", StringComparison.OrdinalIgnoreCase))
                             {
                                 openAlert.Description = resolvedCreationUtc.HasValue
@@ -750,11 +770,7 @@ public class NvrUserManagementService : BaseDbService, INvrUserManagementService
                         dbUser.LastSeenAt = DateTime.UtcNow;
 
                         // Auto-resolver alertas abiertas para esta cuenta porque ya fue eliminada del grabador
-                        var userAlerts = await context.SecurityAlerts
-                            .Where(a => a.StoreId == storeId && !a.IsResolved)
-                            .ToListAsync(ct);
-
-                        foreach (var alert in userAlerts.Where(a => IsAlertMatchingUser(a.Title, dbUser.UserName)))
+                        foreach (var alert in openStoreAlerts.Where(a => !a.IsResolved && IsAlertMatchingUser(a.Title, dbUser.UserName)))
                         {
                             alert.IsResolved = true;
                             alert.ResolvedBy = "Sincronización NVR";
@@ -887,6 +903,20 @@ public class NvrUserManagementService : BaseDbService, INvrUserManagementService
 
         await ExecuteWithContextAsync(async context =>
         {
+            var targetStoreIds = targets
+                .Where(t => !string.IsNullOrWhiteSpace(t.storeId))
+                .Select(t => t.storeId)
+                .Distinct()
+                .ToList();
+
+            var dbUsersForStores = await context.NvrUsers
+                .Where(u => targetStoreIds.Contains(u.StoreId))
+                .ToListAsync(ct);
+
+            var openAlertsForStores = await context.SecurityAlerts
+                .Where(a => targetStoreIds.Contains(a.StoreId) && !a.IsResolved)
+                .ToListAsync(ct);
+
             foreach (var (storeId, userName) in targets)
             {
                 if (string.IsNullOrWhiteSpace(storeId) || string.IsNullOrWhiteSpace(userName))
@@ -896,8 +926,9 @@ public class NvrUserManagementService : BaseDbService, INvrUserManagementService
                     continue;
                 }
 
-                var account = await context.NvrUsers
-                    .FirstOrDefaultAsync(u => u.StoreId == storeId && u.UserName == userName, ct);
+                var account = dbUsersForStores.FirstOrDefault(u =>
+                    string.Equals(u.StoreId, storeId, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(u.UserName, userName, StringComparison.OrdinalIgnoreCase));
 
                 if (account == null)
                 {
@@ -919,12 +950,10 @@ public class NvrUserManagementService : BaseDbService, INvrUserManagementService
                         : $"{account.Notes} | Homologada por {authorizedBy}.";
                 }
 
-                // Resolver automáticamente cualquier alerta de seguridad abierta vinculada a esta cuenta
-                var openAlerts = await context.SecurityAlerts
-                    .Where(a => a.StoreId == storeId && !a.IsResolved)
-                    .ToListAsync(ct);
-
-                foreach (var alert in openAlerts.Where(a => IsAlertMatchingUser(a.Title, userName)))
+                foreach (var alert in openAlertsForStores.Where(a =>
+                             !a.IsResolved &&
+                             string.Equals(a.StoreId, storeId, StringComparison.OrdinalIgnoreCase) &&
+                             IsAlertMatchingUser(a.Title, userName)))
                 {
                     alert.IsResolved = true;
                     alert.ResolvedBy = authorizedBy;

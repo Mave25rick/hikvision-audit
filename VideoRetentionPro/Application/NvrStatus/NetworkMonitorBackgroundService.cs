@@ -40,8 +40,9 @@ public class NetworkMonitorBackgroundService : BackgroundService
     private readonly NvrStatusService _nvrStatusService;
     private readonly ILogger<NetworkMonitorBackgroundService> _logger;
     private readonly AppSettings _appSettings;
+    private readonly object _refreshLock = new();
     private CancellationTokenSource? _refreshCts;
-    private volatile bool _immediateRequested;
+    private bool _immediateRequested;
 
     private readonly ConcurrentDictionary<string, (int ConsecutiveFailures, DateTime NextCheckUtc)> _offlineBackoff = new(StringComparer.OrdinalIgnoreCase);
 
@@ -63,8 +64,19 @@ public class NetworkMonitorBackgroundService : BackgroundService
     {
         _logger.LogInformation("Forzando chequeo de red inmediato por solicitud externa (backoff reiniciado).");
         _offlineBackoff.Clear();
-        _immediateRequested = true;
-        _refreshCts?.Cancel();
+
+        lock (_refreshLock)
+        {
+            _immediateRequested = true;
+            try
+            {
+                _refreshCts?.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+                // El ciclo anterior ya estaba saliendo de la espera.
+            }
+        }
     }
 
     /// <summary>
@@ -148,26 +160,38 @@ public class NetworkMonitorBackgroundService : BackgroundService
 
     private async Task InterruptibleDelayAsync(TimeSpan delay, CancellationToken stoppingToken)
     {
-        if (_immediateRequested)
+        CancellationTokenSource? localCts;
+        lock (_refreshLock)
         {
-            _immediateRequested = false;
-            return;
+            if (_immediateRequested)
+            {
+                _immediateRequested = false;
+                return;
+            }
+
+            localCts = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+            _refreshCts = localCts;
         }
 
         try
         {
-            _refreshCts = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
-            await Task.Delay(delay, _refreshCts.Token);
+            await Task.Delay(delay, localCts.Token);
         }
         catch (TaskCanceledException) when (!stoppingToken.IsCancellationRequested)
         {
-            // Refresh forzado vía TriggerImmediateCheck(); continuamos.
+            // Solicitud inmediata recibida vía TriggerImmediateCheck().
         }
         finally
         {
-            _refreshCts?.Dispose();
-            _refreshCts = null;
-            _immediateRequested = false;
+            lock (_refreshLock)
+            {
+                if (ReferenceEquals(_refreshCts, localCts))
+                {
+                    _refreshCts = null;
+                }
+                _immediateRequested = false;
+            }
+            localCts.Dispose();
         }
     }
 

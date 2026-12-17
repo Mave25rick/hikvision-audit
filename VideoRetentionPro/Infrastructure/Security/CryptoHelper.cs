@@ -12,6 +12,8 @@ namespace VideoRetentionPro.Infrastructure.Security;
 public static class CryptoHelper
 {
     private const string EncPrefix = "ENC:";
+    private const string LocalMachinePrefix = "ENC:LM:";
+    private const string CurrentUserPrefix = "ENC:CU:";
     private static readonly byte[] AdditionalEntropy = Encoding.UTF8.GetBytes("HikvisionRetentionApp_DPAPI_Entropy");
 
     /// <summary>
@@ -37,6 +39,7 @@ public static class CryptoHelper
                     plainBytes,
                     AdditionalEntropy,
                     DataProtectionScope.LocalMachine);
+                return LocalMachinePrefix + Convert.ToBase64String(encryptedBytes);
             }
             catch (CryptographicException)
             {
@@ -44,9 +47,8 @@ public static class CryptoHelper
                     plainBytes,
                     AdditionalEntropy,
                     DataProtectionScope.CurrentUser);
+                return CurrentUserPrefix + Convert.ToBase64String(encryptedBytes);
             }
-
-            return EncPrefix + Convert.ToBase64String(encryptedBytes);
         }
         catch (CryptographicException ex)
         {
@@ -84,24 +86,36 @@ public static class CryptoHelper
 
         try
         {
-            var actualCipherText = cipherText.Substring(EncPrefix.Length);
-            var cipherBytes = Convert.FromBase64String(actualCipherText);
+            if (cipherText.StartsWith(LocalMachinePrefix, StringComparison.Ordinal))
+            {
+                var cipherBytes = Convert.FromBase64String(cipherText.Substring(LocalMachinePrefix.Length));
+                var decryptedBytes = ProtectedData.Unprotect(cipherBytes, AdditionalEntropy, DataProtectionScope.LocalMachine);
+                return Encoding.UTF8.GetString(decryptedBytes);
+            }
 
+            if (cipherText.StartsWith(CurrentUserPrefix, StringComparison.Ordinal))
+            {
+                var cipherBytes = Convert.FromBase64String(cipherText.Substring(CurrentUserPrefix.Length));
+                var decryptedBytes = ProtectedData.Unprotect(cipherBytes, AdditionalEntropy, DataProtectionScope.CurrentUser);
+                return Encoding.UTF8.GetString(decryptedBytes);
+            }
+
+            var legacyBytes = Convert.FromBase64String(cipherText.Substring(EncPrefix.Length));
             try
             {
                 var decryptedBytes = ProtectedData.Unprotect(
-                    cipherBytes,
+                    legacyBytes,
                     AdditionalEntropy,
-                    DataProtectionScope.CurrentUser);
+                    DataProtectionScope.LocalMachine);
 
                 return Encoding.UTF8.GetString(decryptedBytes);
             }
             catch (CryptographicException)
             {
                 var decryptedBytes = ProtectedData.Unprotect(
-                    cipherBytes,
+                    legacyBytes,
                     AdditionalEntropy,
-                    DataProtectionScope.LocalMachine);
+                    DataProtectionScope.CurrentUser);
 
                 return Encoding.UTF8.GetString(decryptedBytes);
             }

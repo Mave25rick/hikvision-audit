@@ -4,7 +4,7 @@
         xmlns:views="clr-namespace:VideoRetentionPro.Presentation.Views"
         Title="{Binding Title}"
         Icon="/resources/icon.png"
-        MinWidth="1150" MinHeight="750"
+        MinWidth="1100" MinHeight="640"
         Width="1400" Height="900"
         WindowStartupLocation="CenterScreen"
         UseLayoutRounding="True"
@@ -320,9 +320,22 @@
                         <!-- Estado de Red NVR -->
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                             <Ellipse Width="8" Height="8" 
-                                     Fill="{StaticResource SuccessBrush}" 
                                      Margin="0,0,10,0" 
-                                     VerticalAlignment="Center" />
+                                     VerticalAlignment="Center">
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <Setter Property="Fill" Value="{StaticResource SuccessBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasOfflineStores}" Value="True">
+                                                <Setter Property="Fill" Value="{StaticResource WarningBrush}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding TotalStores}" Value="0">
+                                                <Setter Property="Fill" Value="{StaticResource SidebarTextSecondaryBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
+                            </Ellipse>
                             <TextBlock Text="{Binding NetworkStatusSummary}" 
                                        FontSize="12" 
                                        Foreground="{StaticResource SidebarTextSecondaryBrush}" />

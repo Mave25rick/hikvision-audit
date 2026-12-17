@@ -29,9 +29,10 @@
         <Setter Property="HorizontalScrollBarVisibility" Value="Auto" />
 
         <!-- Máxima fluidez WPF: Virtualización por hardware y desplazamiento continuo por pixel -->
+        <Setter Property="AlternationCount" Value="2" />
         <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True" />
         <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling" />
-        <Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel" />
+        <Setter Property="VirtualizingPanel.ScrollUnit" Value="Item" />
         <Setter Property="VirtualizingPanel.IsContainerVirtualizable" Value="True" />
         <Setter Property="EnableRowVirtualization" Value="True" />
         <Setter Property="ScrollViewer.CanContentScroll" Value="True" />
@@ -193,14 +194,14 @@
         <Setter Property="Background" Value="{StaticResource BackgroundBrush}" />
         <Setter Property="MinHeight" Value="38" />
         <Style.Triggers>
+            <Trigger Property="AlternationIndex" Value="1">
+                <Setter Property="Background" Value="{StaticResource SurfaceAltBrush}" />
+            </Trigger>
             <Trigger Property="IsMouseOver" Value="True">
                 <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
             </Trigger>
             <Trigger Property="IsSelected" Value="True">
                 <Setter Property="Background" Value="{StaticResource AccentLightBrush}" />
-            </Trigger>
-            <Trigger Property="AlternationIndex" Value="1">
-                <Setter Property="Background" Value="{StaticResource SurfaceAltBrush}" />
             </Trigger>
         </Style.Triggers>
     </Style>

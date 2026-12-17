@@ -92,37 +92,38 @@ public class NvrStatusService
         }
     }
 
-    public async Task CheckAllStoresStatusAsync()
+    public async Task CheckAllStoresStatusAsync(CancellationToken cancellationToken = default)
     {
         var stores = await _storeService.GetAllStoresAsync();
         _logger.LogInformation("Verificando estado de {Count} tiendas registradas...", stores.Count);
 
         await Parallel.ForEachAsync(stores,
-            new ParallelOptions { MaxDegreeOfParallelism = 5 },
-            async (store, ct) => await CheckStoreStatusAsync(store));
+            new ParallelOptions { MaxDegreeOfParallelism = 5, CancellationToken = cancellationToken },
+            async (store, ct) => await CheckStoreStatusAsync(store, ct));
 
         _logger.LogInformation("Verificación de estado completada.");
     }
 
-    public async Task<bool> CheckStoreStatusAsync(StoreEntity store)
+    public async Task<bool> CheckStoreStatusAsync(StoreEntity store, CancellationToken cancellationToken = default)
     {
         try
         {
             var nvrConfig = NvrConfig.FromStore(store);
 
             var client = _apiService.CreateAuthenticatedClient(nvrConfig);
-            
-            // Reusing ValidateConnectionAsync which checks /ISAPI/System/deviceInfo
-            // This is effectively a "Ping" or "Keep-Alive" check
-            bool isOnline = await _apiService.ValidateConnectionAsync(client);
+            bool isOnline = await _apiService.ValidateConnectionAsync(client, cancellationToken);
 
             int? sessionCount = null;
             if (isOnline)
             {
                 try 
                 {
-                    var sessions = await _apiService.GetActiveSessionsAsync(client);
+                    var sessions = await _apiService.GetActiveSessionsAsync(client, cancellationToken);
                     sessionCount = sessions.Count;
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
                 }
                 catch (Exception ex)
                 {
@@ -130,12 +131,14 @@ public class NvrStatusService
                 }
             }
 
-            // We need to update StoreService to handle the session count update
-            // Assuming we'll modify UpdateStoreStatusAsync momentarily or overloading it
             store.ActiveSessionCount = sessionCount; 
             await _storeService.UpdateStoreStatusAsync(store.Id, isOnline, sessionCount); 
             
             return isOnline;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception ex)
         {
@@ -161,8 +164,12 @@ public class NvrStatusService
         {
             try
             {
-                bool isOnline = await CheckStoreStatusAsync(store);
+                bool isOnline = await CheckStoreStatusAsync(store, ct);
                 onStatusChanged?.Invoke(store.Id, isOnline, store.ActiveSessionCount);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
             }
             catch (Exception ex)
             {

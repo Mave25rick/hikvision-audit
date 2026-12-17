@@ -296,21 +296,21 @@
             <Grid>
                 <Grid.ColumnDefinitions>
                     <!-- Búsqueda -->
-                    <ColumnDefinition Width="280" />
+                    <ColumnDefinition Width="1.4*" MaxWidth="300" />
                     <ColumnDefinition Width="10" />
                     <!-- Filtro Rol -->
-                    <ColumnDefinition Width="160" />
+                    <ColumnDefinition Width="0.8*" MaxWidth="180" />
                     <ColumnDefinition Width="10" />
                     <!-- Filtro Estado -->
-                    <ColumnDefinition Width="220" />
+                    <ColumnDefinition Width="1.1*" MaxWidth="230" />
                     <ColumnDefinition Width="10" />
                     <!-- Filtro Tienda -->
-                    <ColumnDefinition Width="220" />
+                    <ColumnDefinition Width="1.1*" MaxWidth="240" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
                 <!-- Búsqueda -->
-                <TextBox Grid.Column="0" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" 
+                <TextBox Grid.Column="0" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=200}" 
                          Height="30" Padding="8,4" VerticalContentAlignment="Center" 
                          ToolTip="Buscar en vivo por usuario, tienda o IP de origen" />
 

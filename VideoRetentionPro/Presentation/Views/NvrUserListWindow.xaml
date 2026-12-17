@@ -31,6 +31,12 @@
             </Grid>
         </Border>
 
+        <ProgressBar DockPanel.Dock="Top"
+                     IsIndeterminate="True"
+                     Height="3"
+                     Margin="0,0,0,8"
+                     Visibility="{Binding IsLoading, Converter={StaticResource BooleanToVisibilityConverter}}" />
+
         <!-- TabControl con las 3 Vistas -->
         <TabControl SelectedIndex="{Binding SelectedTabIndex, Mode=TwoWay}"
                     Background="{StaticResource BackgroundBrush}">

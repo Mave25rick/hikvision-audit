@@ -11,7 +11,21 @@ using VideoRetentionPro.Infrastructure.Hikvision.Parsing;
 using VideoRetentionPro.Infrastructure.Hikvision.Search;
 using VideoRetentionPro.Infrastructure.Persistence;
 
-var builder = Host.CreateApplicationBuilder(args);
+var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
+{
+    Args = args,
+    ContentRootPath = AppContext.BaseDirectory
+});
+
+var sharedConfigDir = System.IO.Path.Combine(
+    Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+    "VideoRetentionPro");
+var sharedLocalConfig = System.IO.Path.Combine(sharedConfigDir, "appsettings.Local.json");
+if (System.IO.File.Exists(sharedLocalConfig))
+{
+    builder.Configuration.AddJsonFile(sharedLocalConfig, optional: true, reloadOnChange: true);
+}
+builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true);
 
 // Habilitar ejecución nativa como Servicio de Windows (o consola si se corre manualmente)
 builder.Services.AddWindowsService(options =>
@@ -25,8 +39,9 @@ var (dbProvider, connectionString) = DatabaseConfiguration.ResolveSettings(build
 builder.Services.AddDbContext<RetentionContext>(options =>
     DatabaseConfiguration.ConfigureDbContext(options, dbProvider, connectionString));
 
-// Configuración general
-builder.Services.AddSingleton(new AppSettings());
+// Configuración general sincronizada desde analysis-config.json
+var appSettings = new AppSettings();
+builder.Services.AddSingleton(appSettings);
 builder.Services.AddSingleton<AppSettingsManager>();
 
 // Infraestructura Hikvision (Cliente, estrategias de búsqueda y parsers ISAPI)
@@ -41,6 +56,7 @@ builder.Services.AddSingleton<IHikvisionApiService, HikvisionApiService>();
 builder.Services.AddHostedService<AuditWorkerService>();
 
 var host = builder.Build();
+_ = host.Services.GetRequiredService<AppSettingsManager>();
 
 // Inicializar esquema o aplicar migraciones según el proveedor activo
 using (var scope = host.Services.CreateScope())

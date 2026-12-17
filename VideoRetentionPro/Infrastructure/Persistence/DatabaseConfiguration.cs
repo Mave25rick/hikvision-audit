@@ -1,9 +1,11 @@
 using System;
+using System.Data.Common;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 
 namespace VideoRetentionPro.Infrastructure.Persistence;
@@ -17,6 +19,7 @@ public static class DatabaseConfiguration
     public const string ProviderSqlite = "Sqlite";
     public const string ProviderSqlServer = "SqlServer";
 
+    private static readonly SqlitePragmaConnectionInterceptor SqliteInterceptor = new();
     private static IConfiguration? _cachedConfiguration;
 
     /// <summary>
@@ -105,7 +108,8 @@ public static class DatabaseConfiguration
                 }
             }
 
-            options.UseSqlite(builder.ConnectionString);
+            options.UseSqlite(builder.ConnectionString)
+                   .AddInterceptors(SqliteInterceptor);
             return;
         }
 
@@ -146,13 +150,45 @@ public static class DatabaseConfiguration
         if (_cachedConfiguration != null)
             return _cachedConfiguration;
 
-        _cachedConfiguration = new ConfigurationBuilder()
+        var builder = new ConfigurationBuilder()
             .SetBasePath(AppContext.BaseDirectory)
-            .AddJsonFile("appsettings.json", optional: true)
-            .AddJsonFile("appsettings.Local.json", optional: true)
-            .Build();
+            .AddJsonFile("appsettings.json", optional: true);
+
+        var sharedLocal = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+            "VideoRetentionPro",
+            "appsettings.Local.json");
+        if (File.Exists(sharedLocal))
+        {
+            builder.AddJsonFile(sharedLocal, optional: true);
+        }
+
+        builder.AddJsonFile("appsettings.Local.json", optional: true);
+        _cachedConfiguration = builder.Build();
 
         return _cachedConfiguration;
+    }
+
+    private sealed class SqlitePragmaConnectionInterceptor : DbConnectionInterceptor
+    {
+        private const string PragmaSql = "PRAGMA busy_timeout=15000; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;";
+
+        public override void ConnectionOpened(DbConnection connection, ConnectionEndEventData eventData)
+        {
+            using var cmd = connection.CreateCommand();
+            cmd.CommandText = PragmaSql;
+            cmd.ExecuteNonQuery();
+        }
+
+        public override async Task ConnectionOpenedAsync(
+            DbConnection connection,
+            ConnectionEndEventData eventData,
+            CancellationToken cancellationToken = default)
+        {
+            await using var cmd = connection.CreateCommand();
+            cmd.CommandText = PragmaSql;
+            await cmd.ExecuteNonQueryAsync(cancellationToken);
+        }
     }
 
     private static string NormalizeProviderName(string rawProvider)

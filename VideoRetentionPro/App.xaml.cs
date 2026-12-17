@@ -35,17 +35,26 @@ namespace VideoRetentionPro;
 /// </summary>
 public partial class App : System.Windows.Application
 {
+    private static bool _frameworkMetadataInitialized;
     private IHost? _host;
+    private Task? _hostStartTask;
 
     public IServiceProvider Services => _host?.Services ?? throw new InvalidOperationException("Host no inicializado.");
     public static IServiceProvider ServiceProvider => ((App)Current).Services;
 
     public App()
     {
-        // Optimización de fluidez de renderizado de WPF a 60 FPS y aceleración por hardware
-        System.Windows.Media.Animation.Timeline.DesiredFrameRateProperty.OverrideMetadata(
-            typeof(System.Windows.Media.Animation.Timeline),
-            new FrameworkPropertyMetadata(60));
+        if (!_frameworkMetadataInitialized)
+        {
+            _frameworkMetadataInitialized = true;
+            System.Windows.Media.Animation.Timeline.DesiredFrameRateProperty.OverrideMetadata(
+                typeof(System.Windows.Media.Animation.Timeline),
+                new FrameworkPropertyMetadata(60));
+            FrameworkElement.LanguageProperty.OverrideMetadata(
+                typeof(FrameworkElement),
+                new FrameworkPropertyMetadata(
+                    System.Windows.Markup.XmlLanguage.GetLanguage(System.Globalization.CultureInfo.CurrentCulture.IetfLanguageTag)));
+        }
         System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.Default;
 
         // Capturar excepciones no controladas
@@ -113,6 +122,7 @@ public partial class App : System.Windows.Application
             var builder = Host.CreateApplicationBuilder(e.Args);
             ConfigureServices(builder);
             _host = builder.Build();
+            _ = _host.Services.GetRequiredService<AppSettingsManager>();
 
             using (var scope = _host.Services.CreateScope())
             {
@@ -152,7 +162,7 @@ public partial class App : System.Windows.Application
             Log.Information("Ventana principal cargada y visible con éxito.");
 
             // 6. Iniciar servicios en segundo plano (NetworkMonitor) sin bloquear la UI
-            _ = Task.Run(async () =>
+            _hostStartTask = Task.Run(async () =>
             {
                 try
                 {
@@ -178,14 +188,15 @@ public partial class App : System.Windows.Application
         }
     }
 
-    protected override async void OnExit(ExitEventArgs e)
+    protected override void OnExit(ExitEventArgs e)
     {
         Log.Information("Cerrando VideoRetention Pro...");
         if (_host != null)
         {
             try
             {
-                await _host.StopAsync();
+                _hostStartTask?.Wait(TimeSpan.FromSeconds(2));
+                _host.StopAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
             }
             catch (Exception ex)
             {
@@ -247,8 +258,12 @@ public partial class App : System.Windows.Application
         var logger = loggerFactory.CreateLogger<DatabaseConfigViewModel>();
         var vm = new DatabaseConfigViewModel(dialogService, logger, showCancel: !string.IsNullOrWhiteSpace(connectionString));
         var window = new DatabaseConfigWindow(vm);
-
-        return window.ShowDialog() == true;
+        bool configured = window.ShowDialog() == true;
+        if (ReferenceEquals(Current?.MainWindow, window))
+        {
+            Current.MainWindow = null;
+        }
+        return configured;
     }
 
     private static async Task<bool> TestDatabaseConnectionAsync(string provider, string connectionString)

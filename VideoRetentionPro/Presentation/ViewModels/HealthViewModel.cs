@@ -37,11 +37,22 @@ public partial class HealthViewModel : ObservableObject
     public HealthViewModel(
         HealthService healthService,
         IDialogService dialogService,
-        ILogger<HealthViewModel> logger)
+        ILogger<HealthViewModel> logger,
+        VideoRetentionPro.Application.Common.IEventAggregator? eventAggregator = null)
     {
         _healthService = healthService;
         _dialogService = dialogService;
         _logger = logger;
+
+        eventAggregator?.Subscribe<VideoRetentionPro.Presentation.Events.InventoryChangedEventArgs>(evt =>
+        {
+            _ = System.Windows.Application.Current?.Dispatcher?.InvokeAsync(async () => await RefreshAlertsAsync());
+        });
+
+        eventAggregator?.Subscribe<VideoRetentionPro.Presentation.Events.ConfigurationChangedEventArgs>(evt =>
+        {
+            _ = System.Windows.Application.Current?.Dispatcher?.InvokeAsync(async () => await RefreshAlertsAsync());
+        });
 
         _ = RefreshAlertsAsync();
     }

@@ -35,13 +35,20 @@
             </StackPanel>
         </Border>
 
-        <!-- 2. Formulario y Matriz de Cámaras -->
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False">
-            <StackPanel Margin="0,0,10,0">
+        <!-- 2. Formulario y Matriz de Cámaras (sin ScrollViewer anidado para preservar virtualización del DataGrid) -->
+        <Grid Grid.Row="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
 
-                <!-- PASO 1: SELECCIÓN DE TIENDA -->
+            <!-- PASO 1: SELECCIÓN DE TIENDA -->
+            <StackPanel Grid.Row="0">
                 <TextBlock Text="PASO 1: SELECCIÓN DE TIENDA / GRABADOR" FontSize="11" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" Margin="0,0,0,6" />
-                <Border Background="{StaticResource BackgroundBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="{StaticResource CornerControl}" Padding="12" Margin="0,0,0,16">
+                <Border Background="{StaticResource BackgroundBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="{StaticResource CornerControl}" Padding="12" Margin="0,0,0,14">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="140" />
@@ -55,10 +62,12 @@
                                   Height="32" />
                     </Grid>
                 </Border>
+            </StackPanel>
 
-                <!-- PASO 2: CREDENCIALES Y ROL -->
+            <!-- PASO 2: CREDENCIALES Y ROL -->
+            <StackPanel Grid.Row="1">
                 <TextBlock Text="PASO 2: CREDENCIALES Y PRIVILEGIOS" FontSize="11" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" Margin="0,0,0,6" />
-                <Border Background="{StaticResource BackgroundBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="{StaticResource CornerControl}" Padding="12" Margin="0,0,0,16">
+                <Border Background="{StaticResource BackgroundBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="{StaticResource CornerControl}" Padding="12" Margin="0,0,0,14">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -78,61 +87,60 @@
 
                         <!-- Contraseña -->
                         <TextBlock Grid.Row="2" Grid.Column="0" Text="Contraseña NVR:" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
-                        <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Password, UpdateSourceTrigger=PropertyChanged}" Height="32" Padding="8,4" />
+                        <PasswordBox x:Name="UserPasswordBox" Grid.Row="2" Grid.Column="1" Height="32" Padding="8,4" PasswordChanged="OnPasswordChanged" />
 
                         <!-- Rol y Permisos Globales -->
                         <TextBlock Grid.Row="4" Grid.Column="0" Text="Nivel / Rol:" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
-                        <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal">
+                        <WrapPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                             <ComboBox ItemsSource="{Binding Roles}" SelectedItem="{Binding SelectedRole, Mode=TwoWay}" Width="160" Height="32" Margin="0,0,16,0" />
                             <CheckBox Content="Ver Grabaciones (Playback)" IsChecked="{Binding AllowPlayback}" VerticalAlignment="Center" Margin="0,0,14,0" />
                             <CheckBox Content="En Vivo (Live)" IsChecked="{Binding AllowLive}" VerticalAlignment="Center" Margin="0,0,14,0" />
                             <CheckBox Content="Ver Logs" IsChecked="{Binding AllowLogSearch}" VerticalAlignment="Center" />
-                        </StackPanel>
+                        </WrapPanel>
                     </Grid>
                 </Border>
-
-                <!-- PASO 3: PERMISOS POR CÁMARA -->
-                <Grid Margin="0,0,0,6">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Text="PASO 3: MATRIZ DE CÁMARAS PERMITIDAS" FontSize="11" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" />
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Visibility="{Binding IsNotAdminRole, Converter={StaticResource BooleanToVisibilityConverter}}">
-                        <Button Content="Seleccionar Todas" Command="{Binding SelectAllCamerasCommand}" CommandParameter="True" Style="{StaticResource SecondaryButtonStyle}" Padding="8,3" Margin="0,0,6,0" />
-                        <Button Content="Deseleccionar Todas" Command="{Binding SelectAllCamerasCommand}" CommandParameter="False" Style="{StaticResource SecondaryButtonStyle}" Padding="8,3" />
-                    </StackPanel>
-                </Grid>
-
-                <!-- Mensaje para Rol Administrador -->
-                <Border Background="#EEF2FF" BorderBrush="#C7D2FE" BorderThickness="1" CornerRadius="{StaticResource CornerControl}" Padding="12" Margin="0,0,0,10"
-                        Visibility="{Binding IsAdminRole, Converter={StaticResource BooleanToVisibilityConverter}}">
-                    <TextBlock Text="ℹ Los usuarios con rol Administrador tienen acceso irrestricto a todos los canales por especificación de firmware Hikvision." 
-                               Foreground="#3730A3" FontWeight="SemiBold" FontSize="12" />
-                </Border>
-
-                <!-- Tabla de Cámaras (para Operador y Usuario) -->
-                <Border Background="{StaticResource BackgroundBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="{StaticResource CornerControl}" Padding="0" Margin="0,0,0,10"
-                        IsEnabled="{Binding IsAdminRole, Converter={StaticResource InverseBooleanConverter}}">
-                    <DataGrid ItemsSource="{Binding CameraPermissions}"
-                              AutoGenerateColumns="False"
-                              CanUserAddRows="False"
-                              CanUserDeleteRows="False"
-                              HeadersVisibility="Column"
-                              MaxHeight="260"
-                              SelectionMode="Single">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="Canal" Binding="{Binding ChannelNumber, StringFormat='{}CH {0:D2}'}" Width="80" IsReadOnly="True" />
-                            <DataGridTextColumn Header="Nombre de Cámara" Binding="{Binding ChannelName}" Width="*" IsReadOnly="True" />
-                            <DataGridTextColumn Header="Tipo" Binding="{Binding CameraType}" Width="100" IsReadOnly="True" />
-                            <DataGridCheckBoxColumn Header="En Vivo (Live)" Binding="{Binding AllowLive, UpdateSourceTrigger=PropertyChanged}" Width="110" />
-                            <DataGridCheckBoxColumn Header="Grabaciones (Playback)" Binding="{Binding AllowPlayback, UpdateSourceTrigger=PropertyChanged}" Width="150" />
-                        </DataGrid.Columns>
-                    </DataGrid>
-                </Border>
-
             </StackPanel>
-        </ScrollViewer>
+
+            <!-- PASO 3: PERMISOS POR CÁMARA -->
+            <Grid Grid.Row="2" Margin="0,0,0,6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="PASO 3: MATRIZ DE CÁMARAS PERMITIDAS" FontSize="11" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Visibility="{Binding IsNotAdminRole, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <Button Content="Seleccionar Todas" Command="{Binding SelectAllCamerasCommand}" CommandParameter="True" Style="{StaticResource SecondaryButtonStyle}" Padding="8,3" Margin="0,0,6,0" />
+                    <Button Content="Deseleccionar Todas" Command="{Binding SelectAllCamerasCommand}" CommandParameter="False" Style="{StaticResource SecondaryButtonStyle}" Padding="8,3" />
+                </StackPanel>
+            </Grid>
+
+            <!-- Mensaje para Rol Administrador -->
+            <Border Grid.Row="3" Background="#EEF2FF" BorderBrush="#C7D2FE" BorderThickness="1" CornerRadius="{StaticResource CornerControl}" Padding="12" Margin="0,0,0,8"
+                    Visibility="{Binding IsAdminRole, Converter={StaticResource BooleanToVisibilityConverter}}">
+                <TextBlock Text="Los usuarios con rol Administrador tienen acceso irrestricto a todos los canales por especificación de firmware Hikvision." 
+                           Foreground="#3730A3" FontWeight="SemiBold" FontSize="12" TextWrapping="Wrap" />
+            </Border>
+
+            <!-- Tabla de Cámaras (para Operador y Usuario) -->
+            <Border Grid.Row="4" Background="{StaticResource BackgroundBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="{StaticResource CornerControl}" Padding="0"
+                    IsEnabled="{Binding IsAdminRole, Converter={StaticResource InverseBooleanConverter}}">
+                <DataGrid ItemsSource="{Binding CameraPermissions}"
+                          AutoGenerateColumns="False"
+                          IsReadOnly="False"
+                          CanUserAddRows="False"
+                          CanUserDeleteRows="False"
+                          HeadersVisibility="Column"
+                          SelectionMode="Single">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Canal" Binding="{Binding ChannelNumber, StringFormat='{}CH {0:D2}'}" Width="80" IsReadOnly="True" />
+                        <DataGridTextColumn Header="Nombre de Cámara" Binding="{Binding ChannelName}" Width="*" IsReadOnly="True" />
+                        <DataGridTextColumn Header="Tipo" Binding="{Binding CameraType}" Width="100" IsReadOnly="True" />
+                        <DataGridCheckBoxColumn Header="En Vivo (Live)" Binding="{Binding AllowLive, UpdateSourceTrigger=PropertyChanged}" Width="110" />
+                        <DataGridCheckBoxColumn Header="Grabaciones (Playback)" Binding="{Binding AllowPlayback, UpdateSourceTrigger=PropertyChanged}" Width="150" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Border>
+        </Grid>
 
         <!-- 3. Barra Inferior de Acciones -->
         <Border Grid.Row="2" BorderThickness="0,1,0,0" BorderBrush="{StaticResource BorderBrush}" Padding="0,12,0,0" Margin="0,10,0,0">

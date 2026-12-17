@@ -13,3 +13,13 @@ public record AnalysisCompletedEventArgs(IReadOnlyList<ChannelResult> Results);
 /// Event published when the store configuration (add/edit/delete/enable) is changed.
 /// </summary>
 public record ConfigurationChangedEventArgs;
+
+/// <summary>
+/// Event published when the active database engine or connection string is updated at runtime.
+/// </summary>
+public record DatabaseChangedEventArgs;
+
+/// <summary>
+/// Event published when hardware inventory is scanned, edited, or cleaned up.
+/// </summary>
+public record InventoryChangedEventArgs;

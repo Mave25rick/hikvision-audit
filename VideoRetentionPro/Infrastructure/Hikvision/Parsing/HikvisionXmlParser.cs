@@ -331,9 +331,22 @@ public class HikvisionXmlParser
                 };
 
                 var timeStr = GetElementValue(element, "loginTime");
-                if (!string.IsNullOrEmpty(timeStr) && DateTime.TryParse(timeStr, out var loginTime))
+                if (!string.IsNullOrWhiteSpace(timeStr))
                 {
-                    session.LoginTime = loginTime;
+                    var cleanLoginStr = timeStr.Trim();
+                    if (cleanLoginStr.Length >= 19 &&
+                        cleanLoginStr[10] == 'T' &&
+                        cleanLoginStr.EndsWith("Z", StringComparison.OrdinalIgnoreCase) &&
+                        DateTime.TryParseExact(cleanLoginStr[..19], "yyyy-MM-ddTHH:mm:ss",
+                            System.Globalization.CultureInfo.InvariantCulture,
+                            System.Globalization.DateTimeStyles.AssumeLocal, out var wallLocal))
+                    {
+                        session.LoginTime = wallLocal;
+                    }
+                    else if (DateTime.TryParse(cleanLoginStr, out var loginTime))
+                    {
+                        session.LoginTime = loginTime;
+                    }
                 }
                 sessions.Add(session);
             }
@@ -924,8 +937,27 @@ public class HikvisionXmlParser
 
     private bool TryParseDateTime(string dateString, out DateTime result)
     {
-        if (DateTime.TryParseExact(dateString, "yyyy-MM-ddTHH:mm:ss", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out result)) return true;
-        return DateTime.TryParse(dateString, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal, out result);
+        if (DateTime.TryParseExact(
+                dateString,
+                "yyyy-MM-ddTHH:mm:ss",
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None,
+                out result))
+        {
+            return true;
+        }
+
+        if (DateTimeOffset.TryParse(
+                dateString,
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None,
+                out var dto))
+        {
+            result = dto.DateTime;
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>

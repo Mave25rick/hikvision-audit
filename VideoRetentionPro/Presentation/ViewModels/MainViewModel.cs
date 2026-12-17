@@ -81,7 +81,8 @@ public partial class MainViewModel : ObservableObject
         SettingsViewModel settingsVM,
         NavigationService navigationService,
         NetworkMonitorBackgroundService backgroundMonitor,
-        ILogger<MainViewModel> logger)
+        ILogger<MainViewModel> logger,
+        VideoRetentionPro.Application.Common.IEventAggregator? eventAggregator = null)
     {
         StoreManagementVM = storeManagementVM;
         AnalysisVM = analysisVM;
@@ -113,13 +114,7 @@ public partial class MainViewModel : ObservableObject
         _navigationService.RegisterViewModel<NvrUsersViewModel>("Users");
         _navigationService.RegisterViewModel<SettingsViewModel>("Settings");
 
-        // Escuchar cambios de estado en el monitor de red para actualizar contadores
-        backgroundMonitor.NvrStatusChanged += (s, e) =>
-        {
-            UpdateMetricsFromStores();
-        };
-
-        // Escuchar cambios en tiendas cargadas
+        // Escuchar contadores agregados en el hilo UI desde StoreManagementVM
         StoreManagementVM.PropertyChanged += (s, e) =>
         {
             if (e.PropertyName is nameof(StoreManagementVM.AllStores) or 
@@ -129,11 +124,6 @@ public partial class MainViewModel : ObservableObject
             {
                 UpdateMetricsFromStores();
             }
-        };
-
-        StoreManagementVM.Stores.CollectionChanged += (s, e) =>
-        {
-            UpdateMetricsFromStores();
         };
 
         // Escuchar cambios en revisiones pendientes
@@ -147,6 +137,38 @@ public partial class MainViewModel : ObservableObject
         {
             UpdateHealthAlertsCount();
         };
+
+        eventAggregator?.Subscribe<VideoRetentionPro.Presentation.Events.DatabaseChangedEventArgs>(evt =>
+        {
+            _ = System.Windows.Application.Current?.Dispatcher?.InvokeAsync(async () =>
+            {
+                try
+                {
+                    var (provider, _) = VideoRetentionPro.Infrastructure.Persistence.DatabaseConfiguration.ResolveSettings();
+                    DatabaseStatusText = VideoRetentionPro.Infrastructure.Persistence.DatabaseConfiguration.GetDisplayLabel(
+                        provider,
+                        VideoRetentionPro.Infrastructure.Persistence.DatabaseConfiguration.IsDemoMode);
+
+                    using (var scope = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.CreateScope(App.ServiceProvider))
+                    {
+                        var db = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<VideoRetentionPro.Infrastructure.Persistence.RetentionContext>(scope.ServiceProvider);
+                        await VideoRetentionPro.Infrastructure.Persistence.DatabaseConfiguration.InitializeDatabaseAsync(db, provider);
+                    }
+
+                    await StoreManagementVM.LoadStoresCommand.ExecuteAsync(null);
+                    await AnalysisReviewVM.LoadPendingAnalysesAsync();
+                    await ConsolidatedReportsVM.LoadReportsAsync();
+                    await InventoryVM.LoadStoresAsync();
+                    await HealthVM.RefreshAlertsAsync();
+                    await NvrUsersVM.LoadInitialDataAsync();
+                    backgroundMonitor.TriggerImmediateCheck();
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Error al recargar módulos tras cambio de base de datos");
+                }
+            });
+        });
 
         var (dbProvider, _) = VideoRetentionPro.Infrastructure.Persistence.DatabaseConfiguration.ResolveSettings();
         DatabaseStatusText = VideoRetentionPro.Infrastructure.Persistence.DatabaseConfiguration.GetDisplayLabel(

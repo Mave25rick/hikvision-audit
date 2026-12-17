@@ -886,4 +886,120 @@ public class RetentionAccuracyTests
             }
         }
     }
+
+    [Fact]
+    public void ParseSearchResponse_PreservesExactNvrWallClock_WithoutLocalTimezoneShiftAcrossMidnight()
+    {
+        const string xml = @"<?xml version=""1.0"" encoding=""UTF-8""?>
+            <CMSearchResult xmlns=""http://www.hikvision.com/ver20/XMLSchema"">
+                <responseStatus>true</responseStatus>
+                <responseStatusStrg>OK</responseStatusStrg>
+                <numOfMatches>1</numOfMatches>
+                <matchList>
+                    <searchMatchItem>
+                        <startTime>2026-05-10T02:15:30Z</startTime>
+                        <endTime>2026-05-10T02:20:00Z</endTime>
+                    </searchMatchItem>
+                </matchList>
+            </CMSearchResult>";
+
+        var (ok, parsed) = _parser.ParseSearchResponse(xml);
+
+        ok.Should().BeTrue();
+        parsed.Should().Be(new DateTime(2026, 5, 10, 2, 15, 30, DateTimeKind.Utc));
+    }
+
+    [Fact]
+    public void HikvisionApiService_CachedClient_SurvivesExternalDisposeAndRemainsUsable()
+    {
+        var appSettings = new AppSettings { MaxRetries = 1, TimeoutSeconds = 5 };
+        var searchMock = new Mock<IHikvisionSearchService>();
+        using var apiService = new VideoRetentionPro.Infrastructure.Hikvision.Client.HikvisionApiService(
+            appSettings,
+            null!,
+            _parser,
+            Array.Empty<ISearchStrategy>(),
+            searchMock.Object,
+            NullLogger<VideoRetentionPro.Infrastructure.Hikvision.Client.HikvisionApiService>.Instance);
+
+        var config = new NvrConfig { Ip = "192.168.10.99", Port = 80, Username = "admin", Password = "Password123!", Protocol = "http" };
+
+        HttpClient firstRef;
+        using (var scopedClient = apiService.CreateAuthenticatedClient(config))
+        {
+            firstRef = scopedClient;
+        }
+
+        var secondRef = apiService.CreateAuthenticatedClient(config);
+        secondRef.Should().BeSameAs(firstRef);
+        Action accessHeaders = () => _ = secondRef.DefaultRequestHeaders.Accept.Count;
+        accessHeaders.Should().NotThrow();
+    }
+
+    [Fact]
+    public async Task EventAggregator_ConcurrentSubscribeUnsubscribePublish_IsThreadSafeAndIsolatesSubscriberFaults()
+    {
+        var aggregator = new VideoRetentionPro.Application.Common.EventAggregator();
+        int delivered = 0;
+
+        aggregator.Subscribe<int>(_ => throw new InvalidOperationException("Simulated faulty subscriber"));
+        aggregator.Subscribe<int>(_ => Interlocked.Increment(ref delivered));
+
+        var tasks = Enumerable.Range(0, 12).Select(i => Task.Run(() =>
+        {
+            for (int j = 0; j < 100; j++)
+            {
+                Action<int> temp = _ => { };
+                aggregator.Subscribe(temp);
+                aggregator.Publish(j);
+                aggregator.Unsubscribe(temp);
+            }
+        }));
+
+        await Task.WhenAll(tasks);
+        delivered.Should().Be(1200);
+    }
+
+    [Fact]
+    public async Task AnalysisReviewService_ZeroContinuityAndZeroRetention_DoesNotInflateTo100Percent()
+    {
+        var services = new ServiceCollection();
+        var dbName = "ZeroContinuityTest_" + Guid.NewGuid();
+        services.AddDbContext<VideoRetentionPro.Infrastructure.Persistence.RetentionContext>(opt =>
+            opt.UseInMemoryDatabase(dbName));
+
+        using var provider = services.BuildServiceProvider();
+        var scopeFactory = provider.GetRequiredService<IServiceScopeFactory>();
+
+        using (var scope = scopeFactory.CreateScope())
+        {
+            var ctx = scope.ServiceProvider.GetRequiredService<VideoRetentionPro.Infrastructure.Persistence.RetentionContext>();
+            ctx.Stores.Add(new StoreEntity
+            {
+                Id = "ST-ZERO",
+                Name = "Tienda Caída",
+                Ip = "192.168.10.50",
+                Port = 80,
+                Username = "admin",
+                Password = "Password123!"
+            });
+            await ctx.SaveChangesAsync();
+        }
+
+        var reviewService = new VideoRetentionPro.Application.Reports.AnalysisReviewService(
+            scopeFactory,
+            new AppSettings(),
+            NullLogger<VideoRetentionPro.Application.Reports.AnalysisReviewService>.Instance);
+
+        await reviewService.SaveAnalysisAsync(new List<ChannelResult>
+        {
+            new() { StoreId = "ST-ZERO", Channel = 1, Status = "ERROR", RetentionDays = 0, ContinuityPercentage = 0.0 },
+            new() { StoreId = "ST-ZERO", Channel = 2, Status = "NO_RECORDINGS", RetentionDays = 0, ContinuityPercentage = 0.0 }
+        });
+
+        var pending = await reviewService.GetPendingReviewAsync();
+        pending.Should().ContainSingle(p => p.StoreId == "ST-ZERO");
+        pending[0].AvgRetentionDays.Should().Be(0.0);
+        pending[0].AvgContinuityPercentage.Should().Be(0.0);
+    }
 }

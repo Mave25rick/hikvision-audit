@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
@@ -27,6 +28,8 @@ public class AuditWorkerService : BackgroundService
     private readonly IHikvisionApiService _apiService;
     private readonly IConfiguration _configuration;
     private readonly ILogger<AuditWorkerService> _logger;
+    private readonly ConcurrentDictionary<string, DateTime> _lastForensicLogPollUtc = new(StringComparer.OrdinalIgnoreCase);
+    private CancellationToken _hostStoppingToken;
 
     public AuditWorkerService(
         IServiceScopeFactory scopeFactory,
@@ -42,6 +45,7 @@ public class AuditWorkerService : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        _hostStoppingToken = stoppingToken;
         _logger.LogInformation("[OK] VideoRetention AuditWorker iniciado en modo Servidor 24/7.");
 
         // Pequeña espera inicial de 2 segundos para asegurar inicialización de BD y red
@@ -154,10 +158,14 @@ public class AuditWorkerService : BackgroundService
         {
             activeSessions = await _apiService.GetActiveSessionsAsync(client, ct);
         }
+        catch (OperationCanceledException) when (_hostStoppingToken.IsCancellationRequested)
+        {
+            // Parada limpia del servicio de Windows: no cerrar falsamente las sesiones activas en curso.
+            throw;
+        }
         catch (Exception ex)
         {
             _logger.LogDebug("NVR inalcanzable para tienda {StoreId} ({Ip}): {Msg}. Cerrando sesiones colgadas.", store.Id, store.Ip, ex.Message);
-            // Usar CancellationToken.None para que el cierre en BD no falle si ct expiró por timeout HTTP del NVR
             await CloseStoreOpenSessionsAsync(context, store.Id, CancellationToken.None);
             return 0;
         }
@@ -262,89 +270,121 @@ public class AuditWorkerService : BackgroundService
             closed.DurationMinutes = Math.Max(1, (int)Math.Round(totalDuration));
         }
 
-        // Complemento forense: para grabadores DVR/NVR cuyas conexiones Web/HTTP no aparecen en ISAPI/Security/onlineUser
-        // (ej. DS-7316HQHI-K4), consultar los últimos 15 minutos de logSearch para capturar inicios de sesión de cuentas no-admin.
-        try
+        // Persistir de inmediato las sesiones activas, cierres y alertas antes de la consulta forense opcional de logs
+        // para que un timeout en logSearch de un DVR lento nunca descarte las sesiones recolectadas.
+        if (context.ChangeTracker.HasChanges())
         {
-            var recentLogs = await _apiService.GetSecurityLogsAsync(client, DateTime.Now.AddMinutes(-15), DateTime.Now, ct);
-            if (recentLogs != null && recentLogs.Count > 0)
+            await context.SaveChangesAsync(CancellationToken.None);
+        }
+
+        // Complemento forense espaciado (cada 5 min por tienda) con timeout propio para no saturar DVRs ni abortar el ciclo
+        bool shouldPollLogs = !_lastForensicLogPollUtc.TryGetValue(store.Id, out var lastLogPoll) ||
+                              (now - lastLogPoll).TotalMinutes >= 5.0;
+
+        if (shouldPollLogs && !_hostStoppingToken.IsCancellationRequested)
+        {
+            _lastForensicLogPollUtc[store.Id] = now;
+            try
             {
-                var nonAdminLogins = recentLogs.Where(l =>
-                    !string.IsNullOrWhiteSpace(l.UserName) &&
-                    !string.Equals(l.UserName, "admin", StringComparison.OrdinalIgnoreCase) &&
-                    !string.Equals(l.UserName, "administrator", StringComparison.OrdinalIgnoreCase) &&
-                    !string.Equals(l.UserName, store.Username, StringComparison.OrdinalIgnoreCase) &&
-                    (l.MinorType.Contains("Login", StringComparison.OrdinalIgnoreCase) ||
-                     l.MinorType.Contains("Play", StringComparison.OrdinalIgnoreCase) ||
-                     l.MinorType.Contains("Backup", StringComparison.OrdinalIgnoreCase)))
-                    .OrderBy(l => l.Timestamp)
-                    .ToList();
+                using var logCts = CancellationTokenSource.CreateLinkedTokenSource(_hostStoppingToken);
+                logCts.CancelAfter(TimeSpan.FromSeconds(8));
 
-                foreach (var logEvt in nonAdminLogins)
+                var recentLogs = await _apiService.GetSecurityLogsAsync(client, DateTime.Now.AddMinutes(-15), DateTime.Now, logCts.Token);
+                if (recentLogs != null && recentLogs.Count > 0)
                 {
-                    var logUser = logEvt.UserName.Trim();
-                    var logIp = string.IsNullOrWhiteSpace(logEvt.RemoteIp) ? "Red Local / Consola" : logEvt.RemoteIp.Trim();
-                    var logUtc = logEvt.Timestamp.ToUniversalTime();
+                    var nonAdminLogins = recentLogs.Where(l =>
+                        !string.IsNullOrWhiteSpace(l.UserName) &&
+                        !string.Equals(l.UserName, "admin", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(l.UserName, "administrator", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(l.UserName, store.Username, StringComparison.OrdinalIgnoreCase) &&
+                        (l.MinorType.Contains("Login", StringComparison.OrdinalIgnoreCase) ||
+                         l.MinorType.Contains("Play", StringComparison.OrdinalIgnoreCase) ||
+                         l.MinorType.Contains("Backup", StringComparison.OrdinalIgnoreCase)))
+                        .OrderBy(l => l.Timestamp)
+                        .ToList();
 
-                    bool alreadyRecorded = context.NvrUserSessions.Local.Any(s =>
-                            s.StoreId == store.Id &&
-                            string.Equals(s.UserName, logUser, StringComparison.OrdinalIgnoreCase) &&
-                            string.Equals(s.RemoteIp, logIp, StringComparison.OrdinalIgnoreCase) &&
-                            Math.Abs((s.LoginTime - logUtc).TotalMinutes) <= 5)
-                        || await context.NvrUserSessions.AnyAsync(s =>
-                            s.StoreId == store.Id &&
-                            s.UserName == logUser &&
-                            s.RemoteIp == logIp &&
-                            s.LoginTime >= logUtc.AddMinutes(-5) &&
-                            s.LoginTime <= logUtc.AddMinutes(5), ct);
-
-                    if (!alreadyRecorded)
+                    if (nonAdminLogins.Count > 0)
                     {
-                        var userEntity = await context.NvrUsers
-                            .FirstOrDefaultAsync(u => u.StoreId == store.Id && u.UserName == logUser && !u.IsRetired, ct);
+                        var minLogUtc = nonAdminLogins.Min(l => l.Timestamp.ToUniversalTime()).AddMinutes(-5);
+                        var recentDbSessions = await context.NvrUserSessions
+                            .AsNoTracking()
+                            .Where(s => s.StoreId == store.Id && s.LoginTime >= minLogUtc)
+                            .Select(s => new { s.UserName, s.RemoteIp, s.LoginTime })
+                            .ToListAsync(CancellationToken.None);
 
-                        if (userEntity != null)
+                        var storeUsers = await context.NvrUsers
+                            .Where(u => u.StoreId == store.Id && !u.IsRetired)
+                            .ToListAsync(CancellationToken.None);
+
+                        foreach (var logEvt in nonAdminLogins)
                         {
-                            if (string.IsNullOrWhiteSpace(userEntity.CreatedFromIp))
+                            var logUser = logEvt.UserName.Trim();
+                            var logIp = string.IsNullOrWhiteSpace(logEvt.RemoteIp) ? "Red Local / Consola" : logEvt.RemoteIp.Trim();
+                            var logUtc = logEvt.Timestamp.ToUniversalTime();
+
+                            bool alreadyRecorded = context.NvrUserSessions.Local.Any(s =>
+                                    s.StoreId == store.Id &&
+                                    string.Equals(s.UserName, logUser, StringComparison.OrdinalIgnoreCase) &&
+                                    string.Equals(s.RemoteIp, logIp, StringComparison.OrdinalIgnoreCase) &&
+                                    Math.Abs((s.LoginTime - logUtc).TotalMinutes) <= 5)
+                                || recentDbSessions.Any(s =>
+                                    string.Equals(s.UserName, logUser, StringComparison.OrdinalIgnoreCase) &&
+                                    string.Equals(s.RemoteIp, logIp, StringComparison.OrdinalIgnoreCase) &&
+                                    Math.Abs((s.LoginTime - logUtc).TotalMinutes) <= 5);
+
+                            if (!alreadyRecorded)
                             {
-                                userEntity.CreatedFromIp = logIp;
+                                var userEntity = storeUsers.FirstOrDefault(u =>
+                                    string.Equals(u.UserName, logUser, StringComparison.OrdinalIgnoreCase));
+
+                                if (userEntity != null)
+                                {
+                                    if (string.IsNullOrWhiteSpace(userEntity.CreatedFromIp))
+                                    {
+                                        userEntity.CreatedFromIp = logIp;
+                                    }
+                                    if (userEntity.CreatedAtOnDevice == null)
+                                    {
+                                        userEntity.CreatedAtOnDevice = logUtc;
+                                    }
+                                    userEntity.LastSeenAt = now;
+                                }
+
+                                context.NvrUserSessions.Add(new NvrUserSessionHistoryEntity
+                                {
+                                    Id = Guid.NewGuid().ToString(),
+                                    StoreId = store.Id,
+                                    UserName = logUser,
+                                    UserLevel = userEntity?.UserLevel ?? "Operator",
+                                    RemoteIp = logIp,
+                                    LoginTime = logUtc,
+                                    LogoutTime = logUtc.AddMinutes(1),
+                                    LastHeartbeatAt = now,
+                                    DurationMinutes = 1,
+                                    IsActive = false,
+                                    CaptureSource = "ServerWorker24/7 (LogSearch)",
+                                    CreatedAt = now
+                                });
+
+                                await CheckForUnauthorizedUserAlertAsync(context, store.Id, logUser, logIp, now, CancellationToken.None);
                             }
-                            if (userEntity.CreatedAtOnDevice == null)
-                            {
-                                userEntity.CreatedAtOnDevice = logUtc;
-                            }
-                            userEntity.LastSeenAt = now;
                         }
 
-                        context.NvrUserSessions.Add(new NvrUserSessionHistoryEntity
+                        if (context.ChangeTracker.HasChanges())
                         {
-                            Id = Guid.NewGuid().ToString(),
-                            StoreId = store.Id,
-                            UserName = logUser,
-                            UserLevel = userEntity?.UserLevel ?? "Operator",
-                            RemoteIp = logIp,
-                            LoginTime = logUtc,
-                            LogoutTime = logUtc.AddMinutes(1),
-                            LastHeartbeatAt = now,
-                            DurationMinutes = 1,
-                            IsActive = false,
-                            CaptureSource = "ServerWorker24/7 (LogSearch)",
-                            CreatedAt = now
-                        });
-
-                        await CheckForUnauthorizedUserAlertAsync(context, store.Id, logUser, logIp, now, ct);
+                            await context.SaveChangesAsync(CancellationToken.None);
+                        }
                     }
                 }
             }
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _logger.LogDebug("Consulta complementaria de logSearch omitida para {StoreId}: {Msg}", store.Id, ex.Message);
-        }
-
-        if (context.ChangeTracker.HasChanges())
-        {
-            await context.SaveChangesAsync(ct);
+            catch (OperationCanceledException) when (_hostStoppingToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug("Consulta complementaria de logSearch omitida para {StoreId}: {Msg}", store.Id, ex.Message);
+            }
         }
 
         return activeSessions.Count;

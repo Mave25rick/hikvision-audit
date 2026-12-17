@@ -18,13 +18,14 @@ namespace VideoRetentionPro.Presentation.ViewModels;
 /// <summary>
 /// ViewModel de inspección rápida en vivo de usuarios, sesiones activas, discos y eventos recientes de un grabador.
 /// </summary>
-public partial class NvrUserListViewModel : ObservableObject
+public partial class NvrUserListViewModel : ObservableObject, IDisposable
 {
     private readonly IHikvisionApiService _apiService;
     private readonly IDialogService _dialogService;
     private readonly ILogger<NvrUserListViewModel> _logger;
     private readonly StoreEntity _store;
     private CancellationTokenSource? _cts;
+    private bool _disposed;
 
     public ObservableCollection<NvrUser> Users { get; } = new();
     public ObservableCollection<NvrSession> Sessions { get; } = new();
@@ -76,8 +77,16 @@ public partial class NvrUserListViewModel : ObservableObject
     [RelayCommand]
     public async Task RefreshDataAsync()
     {
-        _cts?.Cancel();
-        _cts = new CancellationTokenSource();
+        if (_disposed) return;
+
+        var prev = Interlocked.Exchange(ref _cts, new CancellationTokenSource());
+        if (prev != null)
+        {
+            try { prev.Cancel(); } catch { }
+            prev.Dispose();
+        }
+        var localCts = _cts!;
+        var token = localCts.Token;
 
         RunOnUi(() =>
         {
@@ -120,12 +129,13 @@ public partial class NvrUserListViewModel : ObservableObject
                 }
             }
 
-            var usersTask = SafeFetchAsync(() => _apiService.GetUsersAsync(client, _cts.Token), "usuarios", new List<NvrUser>());
-            var sessionsTask = SafeFetchAsync(() => _apiService.GetActiveSessionsAsync(client, _cts.Token), "sesiones", new List<NvrSession>());
-            var storageTask = SafeFetchAsync(() => _apiService.GetStorageStatusAsync(client, _cts.Token), "discos", new List<HddInfo>());
-            var logsTask = SafeFetchAsync(() => _apiService.GetSecurityLogsAsync(client, DateTime.UtcNow.AddDays(-7), DateTime.UtcNow, _cts.Token), "logs", new List<SecurityLogEventDto>());
+            var usersTask = SafeFetchAsync(() => _apiService.GetUsersAsync(client, token), "usuarios", new List<NvrUser>());
+            var sessionsTask = SafeFetchAsync(() => _apiService.GetActiveSessionsAsync(client, token), "sesiones", new List<NvrSession>());
+            var storageTask = SafeFetchAsync(() => _apiService.GetStorageStatusAsync(client, token), "discos", new List<HddInfo>());
+            var logsTask = SafeFetchAsync(() => _apiService.GetSecurityLogsAsync(client, DateTime.UtcNow.AddDays(-7), DateTime.UtcNow, token), "logs", new List<SecurityLogEventDto>());
 
             await Task.WhenAll(usersTask, sessionsTask, storageTask, logsTask);
+            if (_disposed || token.IsCancellationRequested) return;
 
             var users = await usersTask;
             var sessions = await sessionsTask;
@@ -134,6 +144,8 @@ public partial class NvrUserListViewModel : ObservableObject
 
             RunOnUi(() =>
             {
+                if (_disposed || token.IsCancellationRequested) return;
+
                 Users.Clear();
                 foreach (var u in users) Users.Add(u);
 
@@ -163,17 +175,30 @@ public partial class NvrUserListViewModel : ObservableObject
         }
         catch (OperationCanceledException)
         {
-            RunOnUi(() => StatusText = "Consulta cancelada.");
+            if (!_disposed) RunOnUi(() => StatusText = "Consulta cancelada.");
         }
         catch (Exception ex)
         {
+            if (_disposed || token.IsCancellationRequested) return;
             _logger.LogError(ex, "Error al consultar estado del NVR {Ip}", _store.Ip);
             RunOnUi(() => StatusText = $"Error: {ex.Message}");
             _dialogService.ShowError($"Error al conectar con el NVR:\n{ex.Message}", "Error de Conexión");
         }
         finally
         {
-            RunOnUi(() => IsLoading = false);
+            if (!_disposed) RunOnUi(() => IsLoading = false);
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        var current = Interlocked.Exchange(ref _cts, null);
+        if (current != null)
+        {
+            try { current.Cancel(); } catch { }
+            current.Dispose();
         }
     }
 }

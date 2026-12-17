@@ -228,11 +228,12 @@ public class RecordingIntegrityService
     {
         var startDay = firstClip.Date;
         var endDay = isStopped ? lastClip.Date : referenceNow.Date;
+        int fullCalendarDays = Math.Max(1, (int)(endDay - startDay).TotalDays + 1);
 
         int maxDays = Math.Max(30, _appSettings.MaxDeepAuditDays);
-        var totalDays = (int)Math.Min(Math.Max(1, (endDay - startDay).TotalDays + 1), maxDays);
+        var totalDays = Math.Min(fullCalendarDays, maxDays);
 
-        if ((endDay - startDay).TotalDays + 1 > maxDays)
+        if (fullCalendarDays > maxDays)
         {
             startDay = endDay.AddDays(-maxDays + 1);
         }
@@ -280,11 +281,22 @@ public class RecordingIntegrityService
             gaps.Insert(0, $"Cámara sin señal actual (últ. clip: {lastClip:dd/MM/yyyy HH:mm})");
         }
 
+        double continuityPct = totalDays > 0 ? Math.Round((double)recordedCount / totalDays * 100.0, 1) : 100.0;
         result.SampledDays = totalDays;
-        result.RecordedDays = recordedCount;
-        result.EffectiveRetentionDays = recordedCount;
+        result.ContinuityPercentage = continuityPct;
         result.DetectedGaps = gaps;
-        result.ContinuityPercentage = totalDays > 0 ? Math.Round((double)recordedCount / totalDays * 100.0, 1) : 100.0;
+
+        if (fullCalendarDays > totalDays)
+        {
+            int extrapolatedRecorded = (int)Math.Round(fullCalendarDays * (continuityPct / 100.0));
+            result.RecordedDays = extrapolatedRecorded;
+            result.EffectiveRetentionDays = continuityPct >= 85.0 ? fullCalendarDays : extrapolatedRecorded;
+        }
+        else
+        {
+            result.RecordedDays = recordedCount;
+            result.EffectiveRetentionDays = recordedCount;
+        }
 
         if (isStopped || isSignalCurrentlyOffline)
         {

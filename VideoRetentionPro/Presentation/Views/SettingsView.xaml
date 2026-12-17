@@ -278,7 +278,7 @@
                                         <DockPanel MinHeight="50" Margin="0,4">
                                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                                 <Button Content="−" Style="{StaticResource StepperButtonStyle}" Command="{Binding DecreaseTargetRetentionDaysCommand}" />
-                                                <TextBox Text="{Binding TargetRetentionDays, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource StepperValueBoxStyle}" />
+                                                <TextBox Text="{Binding TargetRetentionDays, UpdateSourceTrigger=LostFocus}" Style="{StaticResource StepperValueBoxStyle}" />
                                                 <Button Content="+" Style="{StaticResource StepperButtonStyle}" Command="{Binding IncreaseTargetRetentionDaysCommand}" />
                                                 <TextBlock Text="días" Style="{StaticResource StepperUnitTextStyle}" />
                                             </StackPanel>
@@ -294,7 +294,7 @@
                                         <DockPanel MinHeight="50" Margin="0,4">
                                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                                 <Button Content="−" Style="{StaticResource StepperButtonStyle}" Command="{Binding DecreaseMonthsBackCommand}" />
-                                                <TextBox Text="{Binding MonthsBack, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource StepperValueBoxStyle}" />
+                                                <TextBox Text="{Binding MonthsBack, UpdateSourceTrigger=LostFocus}" Style="{StaticResource StepperValueBoxStyle}" />
                                                 <Button Content="+" Style="{StaticResource StepperButtonStyle}" Command="{Binding IncreaseMonthsBackCommand}" />
                                                 <TextBlock Text="meses" Style="{StaticResource StepperUnitTextStyle}" />
                                             </StackPanel>
@@ -310,7 +310,7 @@
                                         <DockPanel MinHeight="50" Margin="0,4">
                                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                                 <Button Content="−" Style="{StaticResource StepperButtonStyle}" Command="{Binding DecreaseMaxDeepAuditDaysCommand}" />
-                                                <TextBox Text="{Binding MaxDeepAuditDays, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource StepperValueBoxStyle}" />
+                                                <TextBox Text="{Binding MaxDeepAuditDays, UpdateSourceTrigger=LostFocus}" Style="{StaticResource StepperValueBoxStyle}" />
                                                 <Button Content="+" Style="{StaticResource StepperButtonStyle}" Command="{Binding IncreaseMaxDeepAuditDaysCommand}" />
                                                 <TextBlock Text="días" Style="{StaticResource StepperUnitTextStyle}" />
                                             </StackPanel>
@@ -355,7 +355,7 @@
                                         <DockPanel MinHeight="50" Margin="0,4">
                                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                                 <Button Content="−" Style="{StaticResource StepperButtonStyle}" Command="{Binding DecreaseMaxParallelStoresCommand}" />
-                                                <TextBox Text="{Binding MaxParallelStores, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource StepperValueBoxStyle}" />
+                                                <TextBox Text="{Binding MaxParallelStores, UpdateSourceTrigger=LostFocus}" Style="{StaticResource StepperValueBoxStyle}" />
                                                 <Button Content="+" Style="{StaticResource StepperButtonStyle}" Command="{Binding IncreaseMaxParallelStoresCommand}" />
                                                 <TextBlock Text="grabadores" Style="{StaticResource StepperUnitTextStyle}" />
                                             </StackPanel>
@@ -371,7 +371,7 @@
                                         <DockPanel MinHeight="50" Margin="0,4">
                                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                                 <Button Content="−" Style="{StaticResource StepperButtonStyle}" Command="{Binding DecreaseMaxConnectionsPerServerCommand}" />
-                                                <TextBox Text="{Binding MaxConnectionsPerServer, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource StepperValueBoxStyle}" />
+                                                <TextBox Text="{Binding MaxConnectionsPerServer, UpdateSourceTrigger=LostFocus}" Style="{StaticResource StepperValueBoxStyle}" />
                                                 <Button Content="+" Style="{StaticResource StepperButtonStyle}" Command="{Binding IncreaseMaxConnectionsPerServerCommand}" />
                                                 <TextBlock Text="canales" Style="{StaticResource StepperUnitTextStyle}" />
                                             </StackPanel>
@@ -387,7 +387,7 @@
                                         <DockPanel MinHeight="50" Margin="0,4">
                                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                                 <Button Content="−" Style="{StaticResource StepperButtonStyle}" Command="{Binding DecreaseInterRequestDelayMsCommand}" />
-                                                <TextBox Text="{Binding InterRequestDelayMs, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource StepperValueBoxStyle}" />
+                                                <TextBox Text="{Binding InterRequestDelayMs, UpdateSourceTrigger=LostFocus}" Style="{StaticResource StepperValueBoxStyle}" />
                                                 <Button Content="+" Style="{StaticResource StepperButtonStyle}" Command="{Binding IncreaseInterRequestDelayMsCommand}" />
                                                 <TextBlock Text="ms" Style="{StaticResource StepperUnitTextStyle}" />
                                             </StackPanel>
@@ -403,7 +403,7 @@
                                         <DockPanel MinHeight="50" Margin="0,4">
                                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                                 <Button Content="−" Style="{StaticResource StepperButtonStyle}" Command="{Binding DecreaseTimeoutSecondsCommand}" />
-                                                <TextBox Text="{Binding TimeoutSeconds, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource StepperValueBoxStyle}" />
+                                                <TextBox Text="{Binding TimeoutSeconds, UpdateSourceTrigger=LostFocus}" Style="{StaticResource StepperValueBoxStyle}" />
                                                 <Button Content="+" Style="{StaticResource StepperButtonStyle}" Command="{Binding IncreaseTimeoutSecondsCommand}" />
                                                 <TextBlock Text="segundos" Style="{StaticResource StepperUnitTextStyle}" />
                                             </StackPanel>
@@ -419,7 +419,7 @@
                                         <DockPanel MinHeight="50" Margin="0,4">
                                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                                 <Button Content="−" Style="{StaticResource StepperButtonStyle}" Command="{Binding DecreaseMaxRetriesCommand}" />
-                                                <TextBox Text="{Binding MaxRetries, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource StepperValueBoxStyle}" />
+                                                <TextBox Text="{Binding MaxRetries, UpdateSourceTrigger=LostFocus}" Style="{StaticResource StepperValueBoxStyle}" />
                                                 <Button Content="+" Style="{StaticResource StepperButtonStyle}" Command="{Binding IncreaseMaxRetriesCommand}" />
                                                 <TextBlock Text="reintentos" Style="{StaticResource StepperUnitTextStyle}" />
                                             </StackPanel>
@@ -464,7 +464,7 @@
                                         <DockPanel MinHeight="50" Margin="0,4">
                                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                                 <Button Content="−" Style="{StaticResource StepperButtonStyle}" Command="{Binding DecreaseNetworkCheckIntervalSecondsCommand}" />
-                                                <TextBox Text="{Binding NetworkCheckIntervalSeconds, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource StepperValueBoxStyle}" />
+                                                <TextBox Text="{Binding NetworkCheckIntervalSeconds, UpdateSourceTrigger=LostFocus}" Style="{StaticResource StepperValueBoxStyle}" />
                                                 <Button Content="+" Style="{StaticResource StepperButtonStyle}" Command="{Binding IncreaseNetworkCheckIntervalSecondsCommand}" />
                                                 <TextBlock Text="segundos" Style="{StaticResource StepperUnitTextStyle}" />
                                             </StackPanel>
@@ -480,7 +480,7 @@
                                         <DockPanel MinHeight="50" Margin="0,4">
                                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                                 <Button Content="−" Style="{StaticResource StepperButtonStyle}" Command="{Binding DecreasePingTimeoutMsCommand}" />
-                                                <TextBox Text="{Binding PingTimeoutMs, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource StepperValueBoxStyle}" />
+                                                <TextBox Text="{Binding PingTimeoutMs, UpdateSourceTrigger=LostFocus}" Style="{StaticResource StepperValueBoxStyle}" />
                                                 <Button Content="+" Style="{StaticResource StepperButtonStyle}" Command="{Binding IncreasePingTimeoutMsCommand}" />
                                                 <TextBlock Text="ms" Style="{StaticResource StepperUnitTextStyle}" />
                                             </StackPanel>
@@ -527,7 +527,7 @@
                                         <DockPanel MinHeight="50" Margin="0,4">
                                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                                 <Button Content="−" Style="{StaticResource StepperButtonStyle}" Command="{Binding DecreaseDefaultNvrPortCommand}" />
-                                                <TextBox Text="{Binding DefaultNvrPort, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource StepperValueBoxStyle}" />
+                                                <TextBox Text="{Binding DefaultNvrPort, UpdateSourceTrigger=LostFocus}" Style="{StaticResource StepperValueBoxStyle}" />
                                                 <Button Content="+" Style="{StaticResource StepperButtonStyle}" Command="{Binding IncreaseDefaultNvrPortCommand}" />
                                                 <TextBlock Text="puerto" Style="{StaticResource StepperUnitTextStyle}" />
                                             </StackPanel>

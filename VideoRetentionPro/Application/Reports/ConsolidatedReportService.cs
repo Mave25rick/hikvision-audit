@@ -43,26 +43,30 @@ public class ConsolidatedReportService : BaseDbService
     {
         return await ExecuteWithContextAsync(async context =>
         {
-            // Hacer el fin de período inclusivo (hasta las 23:59:59 del día seleccionado)
-            var actualEnd = periodEnd.Date.AddDays(1).AddTicks(-1);
+            // Normalizar límites de fecha cubriendo tanto hora local como UTC (AnalysisRun.StartTime usa DateTime.UtcNow)
+            var localStartUtc = DateTime.SpecifyKind(periodStart.Date, DateTimeKind.Local).ToUniversalTime();
+            var localEndUtc = DateTime.SpecifyKind(periodEnd.Date.AddDays(1).AddTicks(-1), DateTimeKind.Local).ToUniversalTime();
+            var actualStart = localStartUtc < periodStart.Date ? localStartUtc : periodStart.Date;
+            var rawEnd = periodEnd.Date.AddDays(1).AddTicks(-1);
+            var actualEnd = localEndUtc > rawEnd ? localEndUtc : rawEnd;
             
             // Obtener solo análisis APROBADOS del período que no estén consolidados aún
             var approvedAnalysis = await context.AnalysisRuns
                 .Include(a => a.Store)
                 .Include(a => a.ChannelResults)
+                .AsSplitQuery()
                 .Where(a => 
                     a.ValidationStatus == "APROBADA" &&
-                    a.StartTime >= periodStart.Date &&
+                    a.StartTime >= actualStart &&
                     a.StartTime <= actualEnd &&
                     a.ConsolidatedReportId == null)
                 .ToListAsync();
             
             if (!approvedAnalysis.Any())
             {
-                // Verificar si hay análisis PENDIENTES que expliquen por qué no hay aprobados
                 var pendingCount = await context.AnalysisRuns
                     .CountAsync(a => a.ValidationStatus == "PENDIENTE_REVISION" && 
-                                   a.StartTime >= periodStart.Date && 
+                                   a.StartTime >= actualStart && 
                                    a.StartTime <= actualEnd);
                 
                 if (pendingCount > 0)
@@ -76,8 +80,18 @@ public class ConsolidatedReportService : BaseDbService
             
             var allApprovedChannels = approvedAnalysis
                 .SelectMany(a => a.ChannelResults)
-                .Where(c => c.IsApproved || c.Status == "OK")
+                .Where(c => c.IsApproved)
                 .ToList();
+
+            var evaluatedApproved = allApprovedChannels
+                .Where(c => !string.Equals(c.Status, "NO VIDEO", StringComparison.OrdinalIgnoreCase) &&
+                            !string.Equals(c.Status, "NO_VIDEO", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            int distinctStores = approvedAnalysis
+                .Select(a => a.StoreId)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Count();
 
             var report = new ConsolidatedReportEntity
             {
@@ -87,26 +101,19 @@ public class ConsolidatedReportService : BaseDbService
                 CreatedAt = DateTime.UtcNow,
                 CreatedBy = createdBy,
                 Notes = notes,
-                TotalStores = approvedAnalysis.Count,
+                TotalStores = distinctStores,
                 TotalChannels = allApprovedChannels.Count > 0 ? allApprovedChannels.Count : approvedAnalysis.Sum(a => a.TotalChannels),
-                AvgRetentionDays = allApprovedChannels.Any(c => c.RetentionDays > 0)
-                    ? allApprovedChannels.Where(c => c.RetentionDays > 0).Average(c => c.RetentionDays)
-                    : (approvedAnalysis.Any(a => a.AvgRetentionDays > 0) ? approvedAnalysis.Where(a => a.AvgRetentionDays > 0).Average(a => a.AvgRetentionDays) : 0)
+                AvgRetentionDays = evaluatedApproved.Count > 0
+                    ? evaluatedApproved.Average(c => (double)c.RetentionDays)
+                    : (approvedAnalysis.Count > 0 ? approvedAnalysis.Average(a => a.AvgRetentionDays) : 0.0),
+                AnalysisRuns = approvedAnalysis
             };
             
             context.ConsolidatedReports.Add(report);
             await context.SaveChangesAsync();
             
-            // Vincular análisis al reporte
-            foreach (var analysis in approvedAnalysis)
-            {
-                analysis.ConsolidatedReportId = report.Id;
-            }
-            
-            await context.SaveChangesAsync();
-            
-            _logger.LogInformation("Histórico consolidado creado: '{Name}' con {Count} tiendas", 
-                name, approvedAnalysis.Count);
+            _logger.LogInformation("Histórico consolidado creado: '{Name}' con {Count} tiendas únicas ({Runs} análisis)", 
+                name, distinctStores, approvedAnalysis.Count);
             
             return report;
         });
@@ -120,6 +127,7 @@ public class ConsolidatedReportService : BaseDbService
         return await ExecuteWithContextAsync(async context =>
         {
             var reports = await context.ConsolidatedReports
+                .AsNoTracking()
                 .OrderByDescending(r => r.CreatedAt)
                 .ToListAsync();
             
@@ -251,7 +259,7 @@ public class ConsolidatedReportService : BaseDbService
                 sheet.Cell(row, 8).Value = analysis.AnalysisType;
             }
 
-            sheet.Columns().AdjustToContents();
+            sheet.Columns(1, 8).AdjustToContents(1, Math.Min(Math.Max(1, row), 250));
         }
         catch (Exception ex)
         {
@@ -314,7 +322,7 @@ public class ConsolidatedReportService : BaseDbService
                 }
             }
 
-            sheet.Columns().AdjustToContents();
+            sheet.Columns(1, 14).AdjustToContents(1, Math.Min(Math.Max(1, row - 1), 250));
         }
         catch (Exception ex)
         {

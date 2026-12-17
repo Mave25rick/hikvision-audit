@@ -57,6 +57,10 @@ public partial class InventoryViewModel : ObservableObject
     [ObservableProperty]
     private bool _isScanning;
 
+    private readonly VideoRetentionPro.Application.Common.IEventAggregator? _eventAggregator;
+    private System.Threading.CancellationTokenSource? _inventoryLoadCts;
+    private object? _lastSelectedAsset;
+
     public bool IsAllStoresSelected => SelectedStore?.Id == AllStoresOption.Id;
 
     public InventoryViewModel(
@@ -64,23 +68,35 @@ public partial class InventoryViewModel : ObservableObject
         InventoryService inventoryService,
         IDialogService dialogService,
         ILogger<InventoryViewModel> logger,
-        Domain.ValueObjects.AppSettings? appSettings = null)
+        Domain.ValueObjects.AppSettings? appSettings = null,
+        VideoRetentionPro.Application.Common.IEventAggregator? eventAggregator = null)
     {
         _storeService = storeService;
         _inventoryService = inventoryService;
         _dialogService = dialogService;
         _logger = logger;
         _appSettings = appSettings;
+        _eventAggregator = eventAggregator;
+
+        _eventAggregator?.Subscribe<VideoRetentionPro.Presentation.Events.ConfigurationChangedEventArgs>(evt =>
+        {
+            _ = System.Windows.Application.Current?.Dispatcher?.InvokeAsync(async () => await LoadStoresAsync());
+        });
 
         _ = LoadStoresAsync();
     }
 
     partial void OnSelectedStoreChanged(StoreEntity? value)
     {
+        _inventoryLoadCts?.Cancel();
+        _inventoryLoadCts?.Dispose();
+        _inventoryLoadCts = null;
+
         OnPropertyChanged(nameof(IsAllStoresSelected));
         if (value != null)
         {
-            _ = LoadStoreInventoryAsync(value.Id);
+            _inventoryLoadCts = new System.Threading.CancellationTokenSource();
+            _ = LoadStoreInventoryAsync(value.Id, _inventoryLoadCts.Token);
         }
         else
         {
@@ -153,18 +169,32 @@ public partial class InventoryViewModel : ObservableObject
 
     partial void OnSelectedRecorderChanged(RecorderRowViewModel? value)
     {
+        if (value != null) _lastSelectedAsset = value;
         UpdateDetailsForSelectedRecorder();
+    }
+
+    partial void OnSelectedCameraChanged(CameraRowViewModel? value)
+    {
+        if (value != null) _lastSelectedAsset = value;
+    }
+
+    partial void OnSelectedDiskChanged(DiskRowViewModel? value)
+    {
+        if (value != null) _lastSelectedAsset = value;
     }
 
     partial void OnShowRetiredEquipmentChanged(bool value)
     {
         if (SelectedStore != null)
         {
-            _ = LoadStoreInventoryAsync(SelectedStore.Id);
+            _inventoryLoadCts?.Cancel();
+            _inventoryLoadCts?.Dispose();
+            _inventoryLoadCts = new System.Threading.CancellationTokenSource();
+            _ = LoadStoreInventoryAsync(SelectedStore.Id, _inventoryLoadCts.Token);
         }
     }
 
-    public async Task LoadStoreInventoryAsync(string storeId)
+    public async Task LoadStoreInventoryAsync(string storeId, System.Threading.CancellationToken ct = default)
     {
         try
         {
@@ -172,6 +202,9 @@ public partial class InventoryViewModel : ObservableObject
             var inv = isAll
                 ? await _inventoryService.GetAllInventoryAsync()
                 : await _inventoryService.GetInventoryAsync(storeId);
+
+            if (ct.IsCancellationRequested || SelectedStore?.Id != storeId)
+                return;
 
             _allRecorders.Clear();
             _allCameras.Clear();
@@ -395,7 +428,9 @@ public partial class InventoryViewModel : ObservableObject
         string notes = "";
         string storeName = SelectedStore.Name;
 
-        if (parameter is CameraRowViewModel cam || (parameter == null && SelectedCamera != null && (cam = SelectedCamera) != null))
+        var effectiveTarget = parameter ?? _lastSelectedAsset ?? (object?)SelectedCamera ?? (object?)SelectedDisk ?? SelectedRecorder;
+
+        if (effectiveTarget is CameraRowViewModel cam)
         {
             id = cam.Id;
             category = "Cámara";
@@ -405,7 +440,7 @@ public partial class InventoryViewModel : ObservableObject
             notes = cam.Notes;
             storeName = cam.StoreName;
         }
-        else if (parameter is DiskRowViewModel disk || (parameter == null && SelectedDisk != null && (disk = SelectedDisk) != null))
+        else if (effectiveTarget is DiskRowViewModel disk)
         {
             id = disk.Id;
             category = "Disco Duro";
@@ -415,7 +450,7 @@ public partial class InventoryViewModel : ObservableObject
             notes = disk.Notes;
             storeName = disk.StoreName;
         }
-        else if (parameter is RecorderRowViewModel rec || (parameter == null && SelectedRecorder != null && (rec = SelectedRecorder) != null))
+        else if (effectiveTarget is RecorderRowViewModel rec)
         {
             id = rec.Id;
             category = "Grabador NVR/DVR";
@@ -493,6 +528,7 @@ public partial class InventoryViewModel : ObservableObject
             {
                 await LoadStoreInventoryAsync(SelectedStore.Id);
             }
+            _eventAggregator?.Publish(new VideoRetentionPro.Presentation.Events.InventoryChangedEventArgs());
             _dialogService.ShowMessage(
                 $"Escaneo finalizado para {targetStore.Name}.\nCámaras detectadas: {res.CamerasDetected}\nDiscos: {res.DisksDetected}",
                 "Inventario Actualizado");
@@ -540,6 +576,7 @@ public partial class InventoryViewModel : ObservableObject
                 await LoadStoreInventoryAsync(SelectedStore.Id);
             }
 
+            _eventAggregator?.Publish(new VideoRetentionPro.Presentation.Events.InventoryChangedEventArgs());
             _dialogService.ShowMessage($"Escaneo masivo completado. {okCount} de {realStores.Count} tiendas escaneadas con éxito.", "Escaneo Finalizado");
         }
         finally
@@ -571,6 +608,7 @@ public partial class InventoryViewModel : ObservableObject
             {
                 await LoadStoreInventoryAsync(SelectedStore.Id);
             }
+            _eventAggregator?.Publish(new VideoRetentionPro.Presentation.Events.InventoryChangedEventArgs());
             _dialogService.ShowMessage(
                 deleted > 0 
                     ? $"Se eliminaron {deleted} canales vacíos del inventario." 
@@ -600,6 +638,7 @@ public partial class InventoryViewModel : ObservableObject
         {
             await _inventoryService.DeleteCameraAsync(cam.Id);
             await LoadStoreInventoryAsync(SelectedStore.Id);
+            _eventAggregator?.Publish(new VideoRetentionPro.Presentation.Events.InventoryChangedEventArgs());
             StatusText = $"Canal {cam.Channel} eliminado del inventario.";
         }
         catch (Exception ex)
@@ -610,7 +649,7 @@ public partial class InventoryViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void ExportExcel()
+    private async Task ExportExcelAsync()
     {
         if (SelectedStore == null) return;
 
@@ -629,133 +668,146 @@ public partial class InventoryViewModel : ObservableObject
 
         if (saveDialog.ShowDialog() == true)
         {
+            var targetFile = saveDialog.FileName;
+            var isAll = IsAllStoresSelected;
+            var selectedStoreSnapshot = SelectedStore;
+            var recordersSnapshot = Recorders.ToList();
+            var camerasSnapshot = (isAll ? (IEnumerable<CameraRowViewModel>)_allCameras : Cameras).ToList();
+            var disksSnapshot = (isAll ? (IEnumerable<DiskRowViewModel>)_allDisks : Disks).ToList();
+
+            IsScanning = true;
+            StatusText = "Generando archivo Excel de inventario...";
+
             try
             {
-                using var wb = new XLWorkbook();
-                var ws = wb.Worksheets.Add("Inventario Oficial");
-
-                // Encabezado principal
-                ws.Cell(1, 1).Value = "INVENTARIO TÉCNICO DE EQUIPOS CCTV";
-                ws.Cell(1, 1).Style.Font.Bold = true;
-                ws.Cell(1, 1).Style.Font.FontSize = 14;
-
-                ws.Cell(2, 1).Value = IsAllStoresSelected
-                    ? $"Alcance: Todas las tiendas ({Recorders.Count} grabadores) | Fecha: {DateTime.Now:dd/MM/yyyy HH:mm}"
-                    : $"Tienda: {SelectedStore.Name} (ID: {SelectedStore.Id}) | IP: {SelectedStore.Ip}:{SelectedStore.Port} | Fecha: {DateTime.Now:dd/MM/yyyy HH:mm}";
-                ws.Cell(2, 1).Style.Font.Italic = true;
-
-                // Sección 1: Grabadores
-                int row = 4;
-                ws.Cell(row, 1).Value = "1. DATOS DE LOS GRABADORES";
-                ws.Cell(row, 1).Style.Font.Bold = true;
-                row++;
-
-                ws.Cell(row, 1).Value = "Tienda";
-                ws.Cell(row, 2).Value = "Modelo";
-                ws.Cell(row, 3).Value = "Firmware";
-                ws.Cell(row, 4).Value = "Número de Serie";
-                ws.Cell(row, 5).Value = "Dirección MAC";
-                ws.Cell(row, 6).Value = "IP";
-                ws.Cell(row, 7).Value = "Tipo";
-                ws.Cell(row, 8).Value = "Estado en Red";
-                ws.Cell(row, 9).Value = "Última Detección";
-                ws.Cell(row, 10).Value = "Notas / Activo";
-                ws.Range(row, 1, row, 10).Style.Font.Bold = true;
-                ws.Range(row, 1, row, 10).Style.Fill.BackgroundColor = XLColor.LightGray;
-                row++;
-
-                foreach (var r in Recorders)
+                await Task.Run(() =>
                 {
-                    ws.Cell(row, 1).Value = r.StoreName;
-                    ws.Cell(row, 2).Value = r.Model;
-                    ws.Cell(row, 3).Value = r.Firmware;
-                    ws.Cell(row, 4).Value = r.Serial;
-                    ws.Cell(row, 5).Value = r.MacAddress;
-                    ws.Cell(row, 6).Value = r.Ip;
-                    ws.Cell(row, 7).Value = r.DeviceType;
-                    ws.Cell(row, 8).Value = r.IsCurrentlyDetected ? "Detectado" : "No detectado";
-                    ws.Cell(row, 9).Value = r.LastSeenText;
-                    ws.Cell(row, 10).Value = r.Notes;
+                    using var wb = new XLWorkbook();
+                    var ws = wb.Worksheets.Add("Inventario Oficial");
+
+                    ws.Cell(1, 1).Value = "INVENTARIO TÉCNICO DE EQUIPOS CCTV";
+                    ws.Cell(1, 1).Style.Font.Bold = true;
+                    ws.Cell(1, 1).Style.Font.FontSize = 14;
+
+                    ws.Cell(2, 1).Value = isAll
+                        ? $"Alcance: Todas las tiendas ({recordersSnapshot.Count} grabadores) | Fecha: {DateTime.Now:dd/MM/yyyy HH:mm}"
+                        : $"Tienda: {selectedStoreSnapshot.Name} (ID: {selectedStoreSnapshot.Id}) | IP: {selectedStoreSnapshot.Ip}:{selectedStoreSnapshot.Port} | Fecha: {DateTime.Now:dd/MM/yyyy HH:mm}";
+                    ws.Cell(2, 1).Style.Font.Italic = true;
+
+                    int row = 4;
+                    ws.Cell(row, 1).Value = "1. DATOS DE LOS GRABADORES";
+                    ws.Cell(row, 1).Style.Font.Bold = true;
                     row++;
-                }
 
-                // Sección 2: Cámaras
-                row += 2;
-                ws.Cell(row, 1).Value = "2. CÁMARAS CONECTADAS";
-                ws.Cell(row, 1).Style.Font.Bold = true;
-                row++;
-
-                ws.Cell(row, 1).Value = "Tienda";
-                ws.Cell(row, 2).Value = "Canal";
-                ws.Cell(row, 3).Value = "Nombre / Ubicación";
-                ws.Cell(row, 4).Value = "Tipo";
-                ws.Cell(row, 5).Value = "Modelo";
-                ws.Cell(row, 6).Value = "Número de Serie";
-                ws.Cell(row, 7).Value = "Dirección IP";
-                ws.Cell(row, 8).Value = "Señal de Video";
-                ws.Cell(row, 9).Value = "Notas / Activo";
-                ws.Range(row, 1, row, 9).Style.Font.Bold = true;
-                ws.Range(row, 1, row, 9).Style.Fill.BackgroundColor = XLColor.LightGray;
-                row++;
-
-                var camerasToExport = IsAllStoresSelected ? (IEnumerable<CameraRowViewModel>)_allCameras : Cameras;
-                foreach (var c in camerasToExport)
-                {
-                    ws.Cell(row, 1).Value = c.StoreName;
-                    ws.Cell(row, 2).Value = c.Channel;
-                    ws.Cell(row, 3).Value = c.Name;
-                    ws.Cell(row, 4).Value = c.CameraType;
-                    ws.Cell(row, 5).Value = c.Model;
-                    ws.Cell(row, 6).Value = c.Serial;
-                    ws.Cell(row, 7).Value = c.Ip;
-                    ws.Cell(row, 8).Value = c.Status;
-                    ws.Cell(row, 9).Value = c.Notes;
+                    ws.Cell(row, 1).Value = "Tienda";
+                    ws.Cell(row, 2).Value = "Modelo";
+                    ws.Cell(row, 3).Value = "Firmware";
+                    ws.Cell(row, 4).Value = "Número de Serie";
+                    ws.Cell(row, 5).Value = "Dirección MAC";
+                    ws.Cell(row, 6).Value = "IP";
+                    ws.Cell(row, 7).Value = "Tipo";
+                    ws.Cell(row, 8).Value = "Estado en Red";
+                    ws.Cell(row, 9).Value = "Última Detección";
+                    ws.Cell(row, 10).Value = "Notas / Activo";
+                    ws.Range(row, 1, row, 10).Style.Font.Bold = true;
+                    ws.Range(row, 1, row, 10).Style.Fill.BackgroundColor = XLColor.LightGray;
                     row++;
-                }
 
-                // Sección 3: Discos Duros
-                row += 2;
-                ws.Cell(row, 1).Value = "3. DISCOS DUROS (ALMACENAMIENTO)";
-                ws.Cell(row, 1).Style.Font.Bold = true;
-                row++;
+                    foreach (var r in recordersSnapshot)
+                    {
+                        ws.Cell(row, 1).Value = r.StoreName;
+                        ws.Cell(row, 2).Value = r.Model;
+                        ws.Cell(row, 3).Value = r.Firmware;
+                        ws.Cell(row, 4).Value = r.Serial;
+                        ws.Cell(row, 5).Value = r.MacAddress;
+                        ws.Cell(row, 6).Value = r.Ip;
+                        ws.Cell(row, 7).Value = r.DeviceType;
+                        ws.Cell(row, 8).Value = r.IsCurrentlyDetected ? "Detectado" : "No detectado";
+                        ws.Cell(row, 9).Value = r.LastSeenText;
+                        ws.Cell(row, 10).Value = r.Notes;
+                        row++;
+                    }
 
-                ws.Cell(row, 1).Value = "Tienda";
-                ws.Cell(row, 2).Value = "Slot";
-                ws.Cell(row, 3).Value = "Modelo";
-                ws.Cell(row, 4).Value = "Número de Serie";
-                ws.Cell(row, 5).Value = "Capacidad";
-                ws.Cell(row, 6).Value = "Tipo";
-                ws.Cell(row, 7).Value = "Estado S.M.A.R.T.";
-                ws.Cell(row, 8).Value = "Tiempo de Uso";
-                ws.Cell(row, 9).Value = "Notas / Activo";
-                ws.Range(row, 1, row, 9).Style.Font.Bold = true;
-                ws.Range(row, 1, row, 9).Style.Fill.BackgroundColor = XLColor.LightGray;
-                row++;
-
-                var disksToExport = IsAllStoresSelected ? (IEnumerable<DiskRowViewModel>)_allDisks : Disks;
-                foreach (var d in disksToExport)
-                {
-                    ws.Cell(row, 1).Value = d.StoreName;
-                    ws.Cell(row, 2).Value = d.SlotId;
-                    ws.Cell(row, 3).Value = d.Model;
-                    ws.Cell(row, 4).Value = d.Serial;
-                    ws.Cell(row, 5).Value = d.Capacity;
-                    ws.Cell(row, 6).Value = d.HddType;
-                    ws.Cell(row, 7).Value = d.Status;
-                    ws.Cell(row, 8).Value = d.UsageText;
-                    ws.Cell(row, 9).Value = d.Notes;
+                    row += 2;
+                    ws.Cell(row, 1).Value = "2. CÁMARAS CONECTADAS";
+                    ws.Cell(row, 1).Style.Font.Bold = true;
                     row++;
-                }
 
-                ws.Columns().AdjustToContents();
-                wb.SaveAs(saveDialog.FileName);
+                    ws.Cell(row, 1).Value = "Tienda";
+                    ws.Cell(row, 2).Value = "Canal";
+                    ws.Cell(row, 3).Value = "Nombre / Ubicación";
+                    ws.Cell(row, 4).Value = "Tipo";
+                    ws.Cell(row, 5).Value = "Modelo";
+                    ws.Cell(row, 6).Value = "Número de Serie";
+                    ws.Cell(row, 7).Value = "Dirección IP";
+                    ws.Cell(row, 8).Value = "Señal de Video";
+                    ws.Cell(row, 9).Value = "Notas / Activo";
+                    ws.Range(row, 1, row, 9).Style.Font.Bold = true;
+                    ws.Range(row, 1, row, 9).Style.Fill.BackgroundColor = XLColor.LightGray;
+                    row++;
 
+                    foreach (var c in camerasSnapshot)
+                    {
+                        ws.Cell(row, 1).Value = c.StoreName;
+                        ws.Cell(row, 2).Value = c.Channel;
+                        ws.Cell(row, 3).Value = c.Name;
+                        ws.Cell(row, 4).Value = c.CameraType;
+                        ws.Cell(row, 5).Value = c.Model;
+                        ws.Cell(row, 6).Value = c.Serial;
+                        ws.Cell(row, 7).Value = c.Ip;
+                        ws.Cell(row, 8).Value = c.Status;
+                        ws.Cell(row, 9).Value = c.Notes;
+                        row++;
+                    }
+
+                    row += 2;
+                    ws.Cell(row, 1).Value = "3. DISCOS DUROS (ALMACENAMIENTO)";
+                    ws.Cell(row, 1).Style.Font.Bold = true;
+                    row++;
+
+                    ws.Cell(row, 1).Value = "Tienda";
+                    ws.Cell(row, 2).Value = "Slot";
+                    ws.Cell(row, 3).Value = "Modelo";
+                    ws.Cell(row, 4).Value = "Número de Serie";
+                    ws.Cell(row, 5).Value = "Capacidad";
+                    ws.Cell(row, 6).Value = "Tipo";
+                    ws.Cell(row, 7).Value = "Estado S.M.A.R.T.";
+                    ws.Cell(row, 8).Value = "Tiempo de Uso";
+                    ws.Cell(row, 9).Value = "Notas / Activo";
+                    ws.Range(row, 1, row, 9).Style.Font.Bold = true;
+                    ws.Range(row, 1, row, 9).Style.Fill.BackgroundColor = XLColor.LightGray;
+                    row++;
+
+                    foreach (var d in disksSnapshot)
+                    {
+                        ws.Cell(row, 1).Value = d.StoreName;
+                        ws.Cell(row, 2).Value = d.SlotId;
+                        ws.Cell(row, 3).Value = d.Model;
+                        ws.Cell(row, 4).Value = d.Serial;
+                        ws.Cell(row, 5).Value = d.Capacity;
+                        ws.Cell(row, 6).Value = d.HddType;
+                        ws.Cell(row, 7).Value = d.Status;
+                        ws.Cell(row, 8).Value = d.UsageText;
+                        ws.Cell(row, 9).Value = d.Notes;
+                        row++;
+                    }
+
+                    ws.Columns(1, 10).AdjustToContents(1, Math.Min(Math.Max(1, row), 250));
+                    wb.SaveAs(targetFile);
+                });
+
+                StatusText = "Exportación completada.";
                 _dialogService.ShowMessage("Inventario oficial exportado a Excel exitosamente.", "Exportación Exitosa");
             }
             catch (Exception ex)
             {
+                StatusText = "Error en exportación.";
                 _logger.LogError(ex, "Error al exportar inventario a Excel");
                 _dialogService.ShowError($"Error al exportar: {ex.Message}", "Error");
+            }
+            finally
+            {
+                IsScanning = false;
             }
         }
     }

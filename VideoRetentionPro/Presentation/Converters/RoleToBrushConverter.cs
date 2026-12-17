@@ -7,9 +7,16 @@ namespace VideoRetentionPro.Presentation.Converters;
 
 public class RoleToBrushConverter : IValueConverter
 {
-    private static readonly SolidColorBrush AdminBrush = new((Color)ColorConverter.ConvertFromString("#4F46E5"));
-    private static readonly SolidColorBrush OperatorBrush = new((Color)ColorConverter.ConvertFromString("#2563EB"));
-    private static readonly SolidColorBrush UserBrush = new((Color)ColorConverter.ConvertFromString("#64748B"));
+    private static readonly SolidColorBrush AdminBrush = CreateFrozenBrush("#4F46E5");
+    private static readonly SolidColorBrush OperatorBrush = CreateFrozenBrush("#2563EB");
+    private static readonly SolidColorBrush UserBrush = CreateFrozenBrush("#64748B");
+
+    private static SolidColorBrush CreateFrozenBrush(string hex)
+    {
+        var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+        brush.Freeze();
+        return brush;
+    }
 
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {

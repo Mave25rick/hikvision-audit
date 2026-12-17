@@ -28,8 +28,9 @@ public static class HttpRetryHelper
         CancellationToken cancellationToken = default)
     {
         HttpResponseMessage? lastResponse = null;
+        int maxAttempts = Math.Max(1, maxRetries);
         
-        for (int attempt = 1; attempt <= maxRetries; attempt++)
+        for (int attempt = 1; attempt <= maxAttempts; attempt++)
         {
             try
             {
@@ -55,17 +56,17 @@ public static class HttpRetryHelper
                     return response;
                 }
 
-                if (attempt == maxRetries)
+                if (attempt == maxAttempts)
                 {
                     logger.LogWarning("Solicitud fallida: {StatusCode} después de {MaxRetries} intentos",
-                        response.StatusCode, maxRetries);
+                        response.StatusCode, maxAttempts);
                 }
                 else
                 {
                     // Backoff obligatorio ante errores HTTP transitorios del grabador (ej. 500 InternalServerError
                     // cuando el motor de búsqueda del DVR está ocupado) para darle tiempo a liberar su índice.
                     logger.LogDebug("Respuesta HTTP {StatusCode} en intento {Attempt}/{MaxRetries}. Reintentando con backoff.",
-                        response.StatusCode, attempt, maxRetries);
+                        response.StatusCode, attempt, maxAttempts);
                     await Task.Delay(CalculateRetryDelay(attempt), cancellationToken);
                 }
             }
@@ -75,40 +76,33 @@ public static class HttpRetryHelper
                 lastResponse?.Dispose();
                 throw;
             }
-            catch (OperationCanceledException) when (attempt < maxRetries)
+            catch (OperationCanceledException) when (attempt < maxAttempts)
             {
-                // NET-01: un timeout de HttpClient también lanza TaskCanceledException,
-                // pero el token no está cancelado. En ese caso reintentamos con backoff
-                // en lugar de reportar un falso "sin grabación" en enlaces lentos.
+                // Un timeout de lectura de HttpClient lanza TaskCanceledException sin que el token externo esté cancelado.
                 lastResponse?.Dispose();
                 lastResponse = null;
-                logger.LogWarning("Timeout en intento {Attempt}/{MaxRetries}. Reintentando con backoff.", attempt, maxRetries);
+                logger.LogWarning("Timeout en intento {Attempt}/{MaxRetries}. Reintentando con backoff.", attempt, maxAttempts);
                 await Task.Delay(CalculateRetryDelay(attempt), cancellationToken);
             }
-            catch (Exception ex) when (attempt < maxRetries && !IsNonRetryableConnectionError(ex))
+            catch (Exception ex) when (attempt < maxAttempts && !IsNonRetryableConnectionError(ex))
             {
                 lastResponse?.Dispose();
                 lastResponse = null;
 
-                // "The response ended prematurely" y similares son transitorios en NVR/DVR
-                // (conexión keep-alive cerrada por el equipo / handshake Digest bajo carga).
-                // Reintentamos con backoff + jitter para no colisionar entre canales paralelos.
                 if (IsTransientNetworkError(ex))
                     logger.LogDebug("Fallo transitorio en intento {Attempt}/{MaxRetries}: {Reason}. Reintentando.",
-                        attempt, maxRetries, GetRootMessage(ex));
+                        attempt, maxAttempts, GetRootMessage(ex));
 
                 await Task.Delay(CalculateRetryDelay(attempt), cancellationToken);
             }
             catch (Exception ex)
             {
                 lastResponse?.Dispose();
-                // Errores esperados (host caído, conexión cerrada por el equipo, red) se
-                // registran como aviso conciso; solo lo verdaderamente inesperado va como error.
                 if (IsNonRetryableConnectionError(ex) || IsTransientNetworkError(ex))
                     logger.LogWarning("Solicitud fallida tras {Attempts} intento(s): {Reason}",
                         attempt, GetRootMessage(ex));
                 else
-                    logger.LogError(ex, "Solicitud fallida después de {MaxRetries} intentos", maxRetries);
+                    logger.LogError(ex, "Solicitud fallida después de {MaxRetries} intentos", maxAttempts);
                 throw;
             }
         }
@@ -150,17 +144,20 @@ public static class HttpRetryHelper
     /// </summary>
     private static bool IsNonRetryableConnectionError(Exception ex)
     {
-        var socketEx = ex as System.Net.Sockets.SocketException
-                       ?? ex.InnerException as System.Net.Sockets.SocketException;
-        if (socketEx == null)
-            return false;
-
-        return socketEx.SocketErrorCode is
-            System.Net.Sockets.SocketError.ConnectionRefused or
-            System.Net.Sockets.SocketError.HostUnreachable or
-            System.Net.Sockets.SocketError.NetworkUnreachable or
-            System.Net.Sockets.SocketError.HostNotFound or
-            System.Net.Sockets.SocketError.TimedOut;
+        for (var current = ex; current != null; current = current.InnerException)
+        {
+            if (current is System.Net.Sockets.SocketException socketEx &&
+                socketEx.SocketErrorCode is
+                    System.Net.Sockets.SocketError.ConnectionRefused or
+                    System.Net.Sockets.SocketError.HostUnreachable or
+                    System.Net.Sockets.SocketError.NetworkUnreachable or
+                    System.Net.Sockets.SocketError.HostNotFound or
+                    System.Net.Sockets.SocketError.TimedOut)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static string GetRootMessage(Exception ex)

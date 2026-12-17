@@ -1,3 +1,4 @@
+using System;
 using System.Windows;
 using VideoRetentionPro.Presentation.ViewModels;
 
@@ -9,5 +10,11 @@ public partial class NvrUserListWindow : Window
     {
         InitializeComponent();
         DataContext = viewModel;
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        (DataContext as IDisposable)?.Dispose();
+        base.OnClosed(e);
     }
 }

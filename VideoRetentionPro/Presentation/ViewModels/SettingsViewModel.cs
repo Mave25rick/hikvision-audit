@@ -83,16 +83,20 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private string _databaseInfo = "Cargando información de base de datos...";
 
+    private readonly VideoRetentionPro.Application.Common.IEventAggregator? _eventAggregator;
+
     public SettingsViewModel(
         AppSettingsManager settingsManager,
         IDialogService dialogService,
         ILoggerFactory loggerFactory,
-        ILogger<SettingsViewModel> logger)
+        ILogger<SettingsViewModel> logger,
+        VideoRetentionPro.Application.Common.IEventAggregator? eventAggregator = null)
     {
         _settingsManager = settingsManager;
         _dialogService = dialogService;
         _loggerFactory = loggerFactory;
         _logger = logger;
+        _eventAggregator = eventAggregator;
 
         LoadSettings();
         LoadDatabaseInfo();
@@ -198,6 +202,7 @@ public partial class SettingsViewModel : ObservableObject
             if (window.ShowDialog() == true)
             {
                 LoadDatabaseInfo();
+                _eventAggregator?.Publish(new VideoRetentionPro.Presentation.Events.DatabaseChangedEventArgs());
                 _dialogService.ShowMessage("La configuración de base de datos se ha actualizado exitosamente.", "Base de Datos");
             }
         }

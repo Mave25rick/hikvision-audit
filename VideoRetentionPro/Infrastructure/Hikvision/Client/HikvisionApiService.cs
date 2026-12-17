@@ -32,7 +32,29 @@ public class HikvisionApiService : IHikvisionApiService, IDisposable
 
     private static readonly XNamespace HikvisionNamespace = "http://www.hikvision.com/ver20/XMLSchema";
 
-    private sealed record CachedClientEntry(HttpClient Client, string ConfigSignature);
+    private sealed class ManagedCachedHttpClient : HttpClient
+    {
+        private long _lastAccessTicks;
+
+        public ManagedCachedHttpClient(HttpMessageHandler handler)
+            : base(handler, disposeHandler: true)
+        {
+            Touch();
+        }
+
+        public DateTime LastAccessUtc => new(Interlocked.Read(ref _lastAccessTicks), DateTimeKind.Utc);
+
+        public void Touch() => Interlocked.Exchange(ref _lastAccessTicks, DateTime.UtcNow.Ticks);
+
+        protected override void Dispose(bool disposing)
+        {
+            // Ignorar Dispose externo para proteger instancias compartidas en caché.
+        }
+
+        internal void ForceDispose() => base.Dispose(true);
+    }
+
+    private sealed record CachedClientEntry(ManagedCachedHttpClient Client, string ConfigSignature);
 
     private readonly AppSettings _appSettings;
     private readonly AppSettingsManager? _settingsManager;
@@ -43,10 +65,11 @@ public class HikvisionApiService : IHikvisionApiService, IDisposable
     
     /// <summary>
     /// Caché de clientes HTTP por destino (IP:Puerto) para reutilizar sesiones HTTP Digest autenticadas,
-    /// con invalidación automática por firma de configuración cuando cambian credenciales o protocolo.
+    /// con invalidación automática por firma hash cuando cambian credenciales o protocolo.
     /// </summary>
-    private readonly ConcurrentDictionary<string, CachedClientEntry> _clientCache = new();
-    private readonly ConcurrentDictionary<string, DateTime> _clientCacheAccessTimes = new();
+    private readonly ConcurrentDictionary<string, Lazy<CachedClientEntry>> _clientCache = new();
+    private readonly ConcurrentQueue<(ManagedCachedHttpClient Client, DateTime RetiredUtc)> _retiredClients = new();
+    private readonly ConcurrentDictionary<string, (string? MetaDomain, string? LogNamespace)> _logDialectCache = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Recuerda por NVR (clave: "operación|BaseAddress") qué endpoint respondió con datos
@@ -91,25 +114,51 @@ public class HikvisionApiService : IHikvisionApiService, IDisposable
 
     private void CleanExpiredCache(object? sender, System.Timers.ElapsedEventArgs e)
     {
-        var expirationTime = DateTime.UtcNow.AddMinutes(-10);
-        foreach (var kvp in _clientCacheAccessTimes)
+        var now = DateTime.UtcNow;
+        var expirationTime = now.AddMinutes(-15);
+        foreach (var kvp in _clientCache)
         {
-            if (kvp.Value < expirationTime)
+            if (!kvp.Value.IsValueCreated)
+                continue;
+
+            var entry = kvp.Value.Value;
+            if (entry.Client.LastAccessUtc < expirationTime)
             {
                 var cacheKey = kvp.Key;
                 _logger.LogInformation("Removiendo cliente inactivo del caché por desuso: {key}", cacheKey);
-                if (_clientCache.TryRemove(cacheKey, out var entry))
+                if (_clientCache.TryRemove(kvp))
                 {
-                    try
-                    {
-                        entry.Client?.Dispose();
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogWarning(ex, "Error al liberar cliente expirado {CacheKey}", cacheKey);
-                    }
+                    RetireClient(entry.Client);
                 }
-                _clientCacheAccessTimes.TryRemove(cacheKey, out _);
+            }
+        }
+
+        DrainRetiredClients(forceAll: false);
+    }
+
+    private void RetireClient(ManagedCachedHttpClient? client)
+    {
+        if (client == null) return;
+        _retiredClients.Enqueue((client, DateTime.UtcNow));
+    }
+
+    private void DrainRetiredClients(bool forceAll)
+    {
+        var cutoff = DateTime.UtcNow.AddMinutes(-2);
+        int count = _retiredClients.Count;
+        for (int i = 0; i < count; i++)
+        {
+            if (!_retiredClients.TryDequeue(out var item))
+                break;
+
+            if (forceAll || item.RetiredUtc <= cutoff)
+            {
+                try { item.Client.ForceDispose(); }
+                catch (Exception ex) { _logger.LogDebug(ex, "Error al liberar cliente retirado"); }
+            }
+            else
+            {
+                _retiredClients.Enqueue(item);
             }
         }
     }
@@ -143,7 +192,7 @@ public class HikvisionApiService : IHikvisionApiService, IDisposable
         _cacheCleanupTimer.Elapsed -= CleanExpiredCache;
         _cacheCleanupTimer.Dispose();
 
-        ClearAllClientCache();
+        ClearAllClientCache(forceDisposeNow: true);
         GC.SuppressFinalize(this);
     }
 
@@ -157,30 +206,27 @@ public class HikvisionApiService : IHikvisionApiService, IDisposable
         ValidateNvrConfig(nvr);
 
         var cacheKey = $"{nvr.Ip}:{nvr.Port}";
-        var configSignature = $"{nvr.Protocol}://{nvr.Username}:{nvr.Password}@{nvr.Ip}:{nvr.Port}";
-        
-        // Registrar o actualizar tiempo de acceso
-        _clientCacheAccessTimes[cacheKey] = DateTime.UtcNow;
+        var sigBytes = System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes($"{nvr.Protocol}://{nvr.Username}:{nvr.Password}@{nvr.Ip}:{nvr.Port}"));
+        var configSignature = Convert.ToHexString(sigBytes);
 
         // Si las credenciales o protocolo cambiaron para esta IP:Puerto, invalidar el cliente anterior
-        if (_clientCache.TryGetValue(cacheKey, out var existingEntry) &&
-            !string.Equals(existingEntry.ConfigSignature, configSignature, StringComparison.Ordinal))
+        if (_clientCache.TryGetValue(cacheKey, out var existingLazy) &&
+            existingLazy.IsValueCreated &&
+            !string.Equals(existingLazy.Value.ConfigSignature, configSignature, StringComparison.Ordinal))
         {
             _logger.LogInformation("Credenciales o protocolo actualizados para {CacheKey}. Recreando HttpClient.", cacheKey);
-            if (_clientCache.TryRemove(cacheKey, out var removedEntry))
+            if (_clientCache.TryRemove(KeyValuePair.Create(cacheKey, existingLazy)))
             {
-                try { removedEntry.Client?.Dispose(); } catch { /* ignore */ }
+                RetireClient(existingLazy.Value.Client);
             }
             RemoveEndpointCacheForHost(nvr.Ip, nvr.Port);
         }
 
-        // Reutilizar cliente existente para mantener estado de autenticación Digest
-        var entry = _clientCache.GetOrAdd(cacheKey, _ =>
+        var lazyEntry = _clientCache.GetOrAdd(cacheKey, _ => new Lazy<CachedClientEntry>(() =>
         {
             var baseUri = new Uri($"{nvr.Protocol}://{nvr.Ip}:{nvr.Port}/");
-            
             var credentials = CreateCredentials(baseUri, nvr.Username, nvr.Password);
-
             var connectSeconds = Math.Clamp(_appSettings.TimeoutSeconds, 3, 8);
 
             var handler = new SocketsHttpHandler
@@ -194,7 +240,6 @@ public class HikvisionApiService : IHikvisionApiService, IDisposable
                 AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
                 MaxConnectionsPerServer = Math.Max(1, _appSettings.MaxConnectionsPerServer),
                 ConnectTimeout = TimeSpan.FromSeconds(connectSeconds),
-                // Los grabadores embebidos cierran sockets keep-alive con rapidez; reciclar conexiones inactivas evita cortes prematuros.
                 PooledConnectionIdleTimeout = TimeSpan.FromSeconds(5),
                 PooledConnectionLifetime = TimeSpan.FromMinutes(2),
                 SslOptions = new System.Net.Security.SslClientAuthenticationOptions
@@ -203,7 +248,7 @@ public class HikvisionApiService : IHikvisionApiService, IDisposable
                 }
             };
 
-            var client = new HttpClient(handler, disposeHandler: true)
+            var client = new ManagedCachedHttpClient(handler)
             {
                 BaseAddress = baseUri,
                 Timeout = TimeSpan.FromSeconds(_appSettings.TimeoutSeconds)
@@ -215,9 +260,11 @@ public class HikvisionApiService : IHikvisionApiService, IDisposable
             client.DefaultRequestHeaders.Add("Connection", "keep-alive");
             
             return new CachedClientEntry(client, configSignature);
-        });
+        }, LazyThreadSafetyMode.ExecutionAndPublication));
 
-        return entry.Client;
+        var resolved = lazyEntry.Value;
+        resolved.Client.Touch();
+        return resolved.Client;
     }
 
     /// <summary>
@@ -226,10 +273,9 @@ public class HikvisionApiService : IHikvisionApiService, IDisposable
     public void ClearClientCache(NvrConfig nvr)
     {
         var cacheKey = $"{nvr.Ip}:{nvr.Port}";
-        _clientCacheAccessTimes.TryRemove(cacheKey, out _);
-        if (_clientCache.TryRemove(cacheKey, out var entry))
+        if (_clientCache.TryRemove(cacheKey, out var lazyEntry) && lazyEntry.IsValueCreated)
         {
-            entry.Client?.Dispose();
+            RetireClient(lazyEntry.Value.Client);
         }
         RemoveEndpointCacheForHost(nvr.Ip, nvr.Port);
     }
@@ -244,28 +290,37 @@ public class HikvisionApiService : IHikvisionApiService, IDisposable
                 _endpointCache.TryRemove(key, out _);
             }
         }
+        _logDialectCache.TryRemove($"{ip}:{port}", out _);
     }
 
     /// <summary>
-    /// Limpia internamente todo el cache de clientes HTTP ante cambios de configuración.
+    /// Limpia internamente todo el cache de clientes HTTP ante cambios de configuración o cierre.
     /// </summary>
-    private void ClearAllClientCache()
+    private void ClearAllClientCache(bool forceDisposeNow = false)
     {
         foreach (var kvp in _clientCache)
         {
-            try
+            if (_clientCache.TryRemove(kvp) && kvp.Value.IsValueCreated)
             {
-                kvp.Value.Client?.Dispose();
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Error al liberar cliente {CacheKey}", kvp.Key);
+                if (forceDisposeNow)
+                {
+                    try { kvp.Value.Value.Client.ForceDispose(); }
+                    catch (Exception ex) { _logger.LogWarning(ex, "Error al liberar cliente {CacheKey}", kvp.Key); }
+                }
+                else
+                {
+                    RetireClient(kvp.Value.Value.Client);
+                }
             }
         }
         
-        _clientCache.Clear();
-        _clientCacheAccessTimes.Clear();
         _endpointCache.Clear();
+        _logDialectCache.Clear();
+
+        if (forceDisposeNow)
+        {
+            DrainRetiredClients(forceAll: true);
+        }
     }
 
     /// <inheritdoc />
@@ -273,9 +328,8 @@ public class HikvisionApiService : IHikvisionApiService, IDisposable
     {
         try
         {
-            // El sondeo inicial a deviceInfo ya distingue autenticado (2xx) de
-            // "alcanzable pero sin autenticar" (401). Si autenticó, terminamos aquí
-            // sin repetir la misma petición dentro del bucle de endpoints.
+            (client as ManagedCachedHttpClient)?.Touch();
+
             var basic = await TestBasicConnectivity(client, cancellationToken);
             if (basic == ConnectivityResult.Unreachable)
             {
@@ -285,8 +339,14 @@ public class HikvisionApiService : IHikvisionApiService, IDisposable
             {
                 return true;
             }
+            if (basic == ConnectivityResult.Unauthorized)
+            {
+                // No insistir con otros endpoints tras un 401 para evitar disparar "Illegal Login Lock" en el NVR.
+                _logger.LogWarning("Credenciales rechazadas (401) en {baseUri}; abortando sondeo adicional.", client.BaseAddress);
+                return false;
+            }
 
-            // Si deviceInfo devolvió 401, verificar autenticación contra endpoints alternativos de estado
+            // Solo cuando deviceInfo devuelve 404/403/501 en firmwares legados probamos endpoints alternativos
             var endpoints = new[]
             {
                 "ISAPI/System/status",
@@ -307,7 +367,8 @@ public class HikvisionApiService : IHikvisionApiService, IDisposable
 
                     if (response?.StatusCode == HttpStatusCode.Unauthorized)
                     {
-                        continue;
+                        _logger.LogWarning("Credenciales rechazadas (401) en {baseUri}", client.BaseAddress);
+                        return false;
                     }
                     
                     if (response?.StatusCode == HttpStatusCode.Forbidden)
@@ -415,6 +476,8 @@ public class HikvisionApiService : IHikvisionApiService, IDisposable
 
         DateTime? candidateDate = null;
         string winningMethod = SearchMethods.NoResults;
+        bool sawCorruptedOrphan = false;
+        string corruptedMethod = SearchMethods.NoResults;
 
         foreach (var strategy in orderedStrategies)
         {
@@ -424,7 +487,9 @@ public class HikvisionApiService : IHikvisionApiService, IDisposable
             {
                 if (date.Value == DateTime.MinValue)
                 {
-                    return (DateTime.MinValue, strategy.Name);
+                    sawCorruptedOrphan = true;
+                    corruptedMethod = strategy.Name;
+                    break;
                 }
 
                 candidateDate = date.Value;
@@ -434,7 +499,7 @@ public class HikvisionApiService : IHikvisionApiService, IDisposable
         }
 
         // Verificar el último clip real y validar que candidateDate no sea un clip antiguo bloqueado/aislado
-        // separado del ciclo continuo de grabación por >= 14 días vacíos (o rescatar si las estrategias descartaron clamping).
+        // separado del ciclo continuo de grabación por >= 14 días vacíos (o rescatar si hubo clip 1970/2000 o clamping).
         var latestClip = await _searchService.FindLatestRecordingAsync(client, trackId, cancellationToken);
         if (latestClip.HasValue && latestClip.Value != DateTime.MinValue)
         {
@@ -450,7 +515,7 @@ public class HikvisionApiService : IHikvisionApiService, IDisposable
 
             if (cycleStart.HasValue && cycleStart.Value != DateTime.MinValue)
             {
-                string finalMethod = skippedOrphan
+                string finalMethod = (skippedOrphan || sawCorruptedOrphan)
                     ? SearchMethods.ActiveCycleOrphanSkipped
                     : (candidateDate.HasValue ? winningMethod : SearchMethods.ActiveCycleBisection);
 
@@ -458,6 +523,11 @@ public class HikvisionApiService : IHikvisionApiService, IDisposable
                     trackId, cycleStart.Value, finalMethod);
                 return (cycleStart.Value, finalMethod);
             }
+        }
+
+        if (sawCorruptedOrphan)
+        {
+            return (DateTime.MinValue, corruptedMethod);
         }
 
         if (candidateDate.HasValue)
@@ -725,11 +795,12 @@ public class HikvisionApiService : IHikvisionApiService, IDisposable
             {
                 var noTagXml = _xmlParser.BuildStandardUserXml(request, nextId, adminPassword: null, xmlNamespace: deviceNamespace);
                 var queryUrl = $"ISAPI/Security/users/{nextId}?loginPassword={Uri.EscapeDataString(adminPassword)}";
-                attempts.Add(($"PUT {queryUrl}", () =>
+                var redactedDesc = $"PUT ISAPI/Security/users/{nextId}?loginPassword=[REDACTED]";
+                attempts.Add((redactedDesc, () =>
                     client.PutAsync(queryUrl, new StringContent(noTagXml, System.Text.Encoding.UTF8, "application/xml"), cancellationToken)));
 
                 var queryLowerUrl = $"ISAPI/Security/users/{nextId}?loginPassword={Uri.EscapeDataString(adminPassword)}";
-                attempts.Add(($"PUT {queryLowerUrl} (minúsculas)", () =>
+                attempts.Add(($"{redactedDesc} (minúsculas)", () =>
                     client.PutAsync(queryLowerUrl, new StringContent(lowerXmlNoLoginPass, System.Text.Encoding.UTF8, "application/xml"), cancellationToken)));
 
                 // Variante con listas bondIpAddressList y bondMacAddressList explícitas
@@ -1144,7 +1215,10 @@ public class HikvisionApiService : IHikvisionApiService, IDisposable
         try
         {
             bool unauthorizedAborted = false;
-            string? activeLogNamespace = null; // null = ver20 por defecto; cae automáticamente a ver10 si el DVR rechaza ver20
+            var hostDialectKey = client.BaseAddress?.Authority ?? string.Empty;
+            _logDialectCache.TryGetValue(hostDialectKey, out var cachedDialect);
+            string? activeLogNamespace = cachedDialect.LogNamespace;
+            string? activeMetaDomain = cachedDialect.MetaDomain;
 
             // Alinear la ventana solicitada con el reloj interno real del grabador (/ISAPI/System/time)
             // para no perder logins recientes cuando un DVR tiene el reloj desfasado respecto al servidor.
@@ -1170,8 +1244,7 @@ public class HikvisionApiService : IHikvisionApiService, IDisposable
             // Hikvision ISAPI logSearch interpreta startTime/endTime en la hora local del grabador
             var startLocal = (startUtc.Kind == DateTimeKind.Utc ? startUtc.ToLocalTime() : startUtc) + deviceClockShift;
             var endLocal = (endUtc.Kind == DateTimeKind.Utc ? endUtc.ToLocalTime() : endUtc) + deviceClockShift;
-            var effectiveEnd = endLocal.AddMinutes(10); // Margen ante desfase menor de reloj del NVR
-            string? activeMetaDomain = null;
+            var effectiveEnd = endLocal.AddMinutes(10);
 
             static string ApplyMetaDomain(string rawMetaId, string? domain)
             {
@@ -1293,6 +1366,11 @@ public class HikvisionApiService : IHikvisionApiService, IDisposable
                             break;
                         }
 
+                        if (!string.IsNullOrEmpty(hostDialectKey) && (activeMetaDomain != null || activeLogNamespace != null))
+                        {
+                            _logDialectCache[hostDialectKey] = (activeMetaDomain, activeLogNamespace);
+                        }
+
                         var parsed = _xmlParser.ParseSecurityLogs(xmlContent);
                         if (parsed.Count == 0)
                         {
@@ -1312,7 +1390,7 @@ public class HikvisionApiService : IHikvisionApiService, IDisposable
 
                         // Si el NVR indica que aún hay más páginas (<responseStatusStrg>MORE</responseStatusStrg>), continuar con el mismo searchID
                         bool hasMore = xmlContent.Contains(">MORE<", StringComparison.OrdinalIgnoreCase);
-                        if (!hasMore || parsed.Count < 20)
+                        if (!hasMore)
                         {
                             break;
                         }
@@ -1700,7 +1778,8 @@ public class HikvisionApiService : IHikvisionApiService, IDisposable
     private enum ConnectivityResult
     {
         Unreachable,
-        Reachable,
+        Unauthorized,
+        FallbackNeeded,
         Authenticated
     }
 
@@ -1717,7 +1796,12 @@ public class HikvisionApiService : IHikvisionApiService, IDisposable
 
             if (response.StatusCode == HttpStatusCode.Unauthorized)
             {
-                return ConnectivityResult.Reachable;
+                return ConnectivityResult.Unauthorized;
+            }
+
+            if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden or HttpStatusCode.NotImplemented)
+            {
+                return ConnectivityResult.FallbackNeeded;
             }
 
             _logger.LogWarning("Conectividad fallida: {statusCode}", response.StatusCode);
@@ -1778,8 +1862,12 @@ public class HikvisionApiService : IHikvisionApiService, IDisposable
     private static CredentialCache CreateCredentials(Uri baseUri, string username, string password)
     {
         var credentialCache = new CredentialCache();
-        credentialCache.Add(baseUri, "Digest", new NetworkCredential(username, password));
-        credentialCache.Add(baseUri, "Basic", new NetworkCredential(username, password));
+        var networkCred = new NetworkCredential(username, password);
+        credentialCache.Add(baseUri, "Digest", networkCred);
+        if (string.Equals(baseUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            credentialCache.Add(baseUri, "Basic", networkCred);
+        }
         return credentialCache;
     }
 

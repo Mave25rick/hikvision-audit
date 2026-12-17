@@ -63,7 +63,7 @@ public class NvrUserExportService : INvrUserExportService
         if (string.IsNullOrWhiteSpace(filePath))
             throw new ArgumentException("La ruta de archivo no puede ser nula o vacía.", nameof(filePath));
 
-        var bytes = GenerateExcelReport(users, storeFilterName, roleFilter, statusFilter, dateFilterDescription, generatedBy);
+        var usersList = users as List<NvrUserAccountEntity> ?? users?.ToList() ?? new List<NvrUserAccountEntity>();
 
         var dir = Path.GetDirectoryName(filePath);
         if (!string.IsNullOrWhiteSpace(dir) && !Directory.Exists(dir))
@@ -71,8 +71,17 @@ public class NvrUserExportService : INvrUserExportService
             Directory.CreateDirectory(dir);
         }
 
-        await File.WriteAllBytesAsync(filePath, bytes, ct);
-        _logger.LogInformation("Reporte de auditoría de usuarios NVR exportado exitosamente a {path} ({count} cuentas)", filePath, users.Count());
+        await Task.Run(() =>
+        {
+            ct.ThrowIfCancellationRequested();
+            using var workbook = new XLWorkbook();
+            BuildDetailsSheet(workbook, usersList, storeFilterName, roleFilter, statusFilter, dateFilterDescription, generatedBy);
+            BuildSummarySheet(workbook, usersList, storeFilterName, roleFilter, statusFilter, dateFilterDescription, generatedBy);
+            using var fileStream = new FileStream(filePath, FileMode.Create, FileAccess.Write, FileShare.None);
+            workbook.SaveAs(fileStream);
+        }, ct);
+
+        _logger.LogInformation("Reporte de auditoría de usuarios NVR exportado exitosamente a {path} ({count} cuentas)", filePath, usersList.Count);
     }
 
     #region Hoja 1: Detalle de Cuentas

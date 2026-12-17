@@ -48,11 +48,12 @@ public partial class ChannelPermissionItemViewModel : ObservableObject
 /// <summary>
 /// ViewModel del asistente de aprovisionamiento individual y masivo de cuentas de usuario en grabadores NVR/DVR.
 /// </summary>
-public partial class CreateNvrUserViewModel : ObservableObject
+public partial class CreateNvrUserViewModel : ObservableObject, IDisposable
 {
     private readonly INvrUserManagementService _userService;
     private readonly IStoreService _storeService;
     private readonly IDialogService _dialogService;
+    private CancellationTokenSource? _loadCamerasCts;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<CreateNvrUserViewModel> _logger;
 
@@ -141,14 +142,26 @@ public partial class CreateNvrUserViewModel : ObservableObject
 
     partial void OnSelectedStoreChanged(StoreEntity? value)
     {
+        _loadCamerasCts?.Cancel();
+        _loadCamerasCts?.Dispose();
+        _loadCamerasCts = null;
+
         if (value != null)
         {
-            _ = LoadStoreCamerasAsync(value.Id);
+            _loadCamerasCts = new CancellationTokenSource();
+            _ = LoadStoreCamerasAsync(value, _loadCamerasCts.Token);
         }
         else
         {
             CameraPermissions.Clear();
         }
+    }
+
+    public void Dispose()
+    {
+        _loadCamerasCts?.Cancel();
+        _loadCamerasCts?.Dispose();
+        _loadCamerasCts = null;
     }
 
     partial void OnSelectedRoleChanged(string value)
@@ -157,8 +170,9 @@ public partial class CreateNvrUserViewModel : ObservableObject
         OnPropertyChanged(nameof(IsNotAdminRole));
     }
 
-    private async Task LoadStoreCamerasAsync(string storeId)
+    private async Task LoadStoreCamerasAsync(StoreEntity targetStore, CancellationToken ct)
     {
+        var storeId = targetStore.Id;
         IsLoadingCameras = true;
         CameraPermissions.Clear();
 
@@ -171,13 +185,14 @@ public partial class CreateNvrUserViewModel : ObservableObject
                 .AsNoTracking()
                 .Where(c => c.StoreId == storeId && !c.IsRetired)
                 .OrderBy(c => c.ChannelNumber)
-                .ToListAsync();
+                .ToListAsync(ct);
 
+            var newItems = new List<ChannelPermissionItemViewModel>();
             if (cameras.Count > 0)
             {
                 foreach (var cam in cameras)
                 {
-                    CameraPermissions.Add(new ChannelPermissionItemViewModel
+                    newItems.Add(new ChannelPermissionItemViewModel
                     {
                         ChannelNumber = cam.ChannelNumber,
                         ChannelName = string.IsNullOrWhiteSpace(cam.ChannelName) ? $"Canal {cam.ChannelNumber}" : cam.ChannelName,
@@ -192,28 +207,28 @@ public partial class CreateNvrUserViewModel : ObservableObject
             {
                 bool loadedFromLiveDevice = false;
                 var apiService = scope.ServiceProvider.GetService<IHikvisionApiService>();
-                var store = SelectedStore;
 
-                if (apiService != null && store != null)
+                if (apiService != null)
                 {
                     try
                     {
-                        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                        linkedCts.CancelAfter(TimeSpan.FromSeconds(5));
                         var nvrConfig = new VideoRetentionPro.Domain.ValueObjects.NvrConfig
                         {
-                            Ip = store.Ip,
-                            Port = store.Port,
-                            Username = store.Username,
-                            Password = store.Password,
-                            Protocol = store.Protocol
+                            Ip = targetStore.Ip,
+                            Port = targetStore.Port,
+                            Username = targetStore.Username,
+                            Password = targetStore.Password,
+                            Protocol = targetStore.Protocol
                         };
                         var client = apiService.CreateAuthenticatedClient(nvrConfig);
-                        var liveCameras = await apiService.GetCamerasAsync(client, cts.Token);
+                        var liveCameras = await apiService.GetCamerasAsync(client, linkedCts.Token);
                         if (liveCameras.Count > 0)
                         {
                             foreach (var cam in liveCameras.OrderBy(c => c.ChannelNumber))
                             {
-                                CameraPermissions.Add(new ChannelPermissionItemViewModel
+                                newItems.Add(new ChannelPermissionItemViewModel
                                 {
                                     ChannelNumber = cam.ChannelNumber,
                                     ChannelName = string.IsNullOrWhiteSpace(cam.Name) ? $"Canal {cam.ChannelNumber:D2}" : cam.Name,
@@ -226,6 +241,10 @@ public partial class CreateNvrUserViewModel : ObservableObject
                             loadedFromLiveDevice = true;
                         }
                     }
+                    catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                    {
+                        return;
+                    }
                     catch (Exception liveEx)
                     {
                         _logger.LogDebug(liveEx, "No se pudieron consultar cámaras en vivo para {storeId}; usando canales genéricos", storeId);
@@ -234,10 +253,9 @@ public partial class CreateNvrUserViewModel : ObservableObject
 
                 if (!loadedFromLiveDevice)
                 {
-                    // Si la tienda no ha hecho escaneo de inventario aún y el NVR no respondió, proveemos canales base 1-16
                     for (int i = 1; i <= 16; i++)
                     {
-                        CameraPermissions.Add(new ChannelPermissionItemViewModel
+                        newItems.Add(new ChannelPermissionItemViewModel
                         {
                             ChannelNumber = i,
                             ChannelName = $"Canal {i:D2}",
@@ -249,6 +267,18 @@ public partial class CreateNvrUserViewModel : ObservableObject
                     }
                 }
             }
+
+            if (ct.IsCancellationRequested || SelectedStore?.Id != storeId)
+                return;
+
+            CameraPermissions.Clear();
+            foreach (var item in newItems)
+            {
+                CameraPermissions.Add(item);
+            }
+        }
+        catch (OperationCanceledException)
+        {
         }
         catch (Exception ex)
         {
@@ -256,7 +286,10 @@ public partial class CreateNvrUserViewModel : ObservableObject
         }
         finally
         {
-            IsLoadingCameras = false;
+            if (SelectedStore?.Id == storeId)
+            {
+                IsLoadingCameras = false;
+            }
         }
     }
 

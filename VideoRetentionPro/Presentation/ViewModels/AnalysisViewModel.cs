@@ -100,9 +100,9 @@ public partial class AnalysisViewModel : ObservableObject
         };
 
         // Auto-refrescar grupos si se agregan, editan o eliminan tiendas o grupos
-        _eventAggregator.Subscribe<ConfigurationChangedEventArgs>(_ =>
+        _eventAggregator.Subscribe<ConfigurationChangedEventArgs>(evt =>
         {
-            System.Windows.Application.Current?.Dispatcher?.Invoke(async () =>
+            _ = System.Windows.Application.Current?.Dispatcher?.InvokeAsync(async () =>
             {
                 await LoadGroupsAsync();
             });
@@ -156,43 +156,45 @@ public partial class AnalysisViewModel : ObservableObject
             ProgressMaximum = enabledEntities.Count;
 
             ProgressItems.Clear();
+            var progressLookup = new Dictionary<string, AnalysisProgressItemViewModel>(StringComparer.OrdinalIgnoreCase);
             foreach (var store in enabledEntities)
             {
-                ProgressItems.Add(new AnalysisProgressItemViewModel
+                var itemVm = new AnalysisProgressItemViewModel
                 {
                     StoreId = store.Id,
                     StoreName = store.Name,
                     Status = AnalysisStatus.Pending,
                     Message = "En espera..."
-                });
+                };
+                ProgressItems.Add(itemVm);
+                progressLookup[store.Id] = itemVm;
             }
 
+            int completedCount = 0;
             var progress = new Progress<AnalysisProgressUpdate>(update =>
             {
-                System.Windows.Application.Current?.Dispatcher?.Invoke(() =>
+                if (progressLookup.TryGetValue(update.StoreId, out var existing))
                 {
-                    var existing = ProgressItems.FirstOrDefault(x => x.StoreId == update.StoreId);
-                    if (existing != null)
+                    bool wasTerminal = existing.Status is AnalysisStatus.Completed or AnalysisStatus.Failed or AnalysisStatus.Cancelled;
+                    existing.Status = update.Status;
+                    existing.Message = update.Message;
+                    existing.CurrentChannel = update.CurrentChannel;
+                    existing.TotalChannels = update.TotalChannels;
+
+                    if (update.Status == AnalysisStatus.Running && update.CurrentChannel.HasValue && update.TotalChannels.HasValue)
                     {
-                        existing.Status = update.Status;
-                        existing.Message = update.Message;
-                        existing.CurrentChannel = update.CurrentChannel;
-                        existing.TotalChannels = update.TotalChannels;
-
-                        if (update.Status == AnalysisStatus.Running && update.CurrentChannel.HasValue && update.TotalChannels.HasValue)
-                        {
-                            existing.Message = $"{update.Message} ({update.CurrentChannel}/{update.TotalChannels})";
-                        }
-
-                        int completedCount = ProgressItems.Count(x =>
-                            x.Status == AnalysisStatus.Completed ||
-                            x.Status == AnalysisStatus.Failed ||
-                            x.Status == AnalysisStatus.Cancelled);
-
-                        ProgressValue = completedCount;
-                        StatusText = $"Analizando: {completedCount} de {enabledEntities.Count} grabadores procesados...";
+                        existing.Message = $"{update.Message} ({update.CurrentChannel}/{update.TotalChannels})";
                     }
-                });
+
+                    bool isTerminal = existing.Status is AnalysisStatus.Completed or AnalysisStatus.Failed or AnalysisStatus.Cancelled;
+                    if (!wasTerminal && isTerminal)
+                    {
+                        completedCount++;
+                    }
+
+                    ProgressValue = completedCount;
+                    StatusText = $"Analizando: {completedCount} de {enabledEntities.Count} grabadores procesados...";
+                }
             });
 
             var allResults = await _orchestrator.RunBatchAnalysisAsync(

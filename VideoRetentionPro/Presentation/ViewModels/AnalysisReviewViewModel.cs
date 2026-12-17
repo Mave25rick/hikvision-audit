@@ -45,6 +45,13 @@ public partial class AnalysisReviewViewModel : ObservableObject
     [ObservableProperty]
     private bool _isLoading;
 
+    private System.Threading.CancellationTokenSource? _detailsCts;
+
+    partial void OnIsLoadingChanged(bool value)
+    {
+        HasSelectedAnalysis = SelectedAnalysis != null && !value;
+    }
+
     [ObservableProperty]
     private bool _hasSelectedAnalysis;
 
@@ -71,10 +78,15 @@ public partial class AnalysisReviewViewModel : ObservableObject
 
     partial void OnSelectedAnalysisChanged(AnalysisReviewItemDto? value)
     {
-        HasSelectedAnalysis = value != null;
+        _detailsCts?.Cancel();
+        _detailsCts?.Dispose();
+        _detailsCts = null;
+
+        HasSelectedAnalysis = value != null && !IsLoading;
         if (value != null)
         {
-            _ = LoadDetailsForAnalysisAsync(value.AnalysisId);
+            _detailsCts = new System.Threading.CancellationTokenSource();
+            _ = LoadDetailsForAnalysisAsync(value.AnalysisId, _detailsCts.Token);
         }
         else
         {
@@ -94,10 +106,18 @@ public partial class AnalysisReviewViewModel : ObservableObject
 
     private void OnGlobalAnalysisCompleted(AnalysisCompletedEventArgs e)
     {
-        System.Windows.Application.Current?.Dispatcher?.Invoke(async () =>
+        _ = System.Windows.Application.Current?.Dispatcher?.InvokeAsync(async () =>
         {
             await LoadPendingAnalysesAsync();
         });
+    }
+
+    private void OnPendingItemPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(AnalysisReviewItemDto.IsSelected))
+        {
+            UpdateAreAllAnalysesSelectedState();
+        }
     }
 
     [ObservableProperty]
@@ -177,8 +197,17 @@ public partial class AnalysisReviewViewModel : ObservableObject
         try
         {
             var analyses = await _reviewService.GetPendingReviewAsync();
+            foreach (var oldItem in _allPendingAnalyses)
+            {
+                oldItem.PropertyChanged -= OnPendingItemPropertyChanged;
+            }
             _allPendingAnalyses.Clear();
-            _allPendingAnalyses.AddRange(analyses);
+
+            foreach (var newItem in analyses)
+            {
+                newItem.PropertyChanged += OnPendingItemPropertyChanged;
+                _allPendingAnalyses.Add(newItem);
+            }
 
             var storeNames = analyses.Select(a => a.StoreName).Distinct().OrderBy(n => n).ToList();
             StoreFilterList.Clear();
@@ -211,13 +240,6 @@ public partial class AnalysisReviewViewModel : ObservableObject
         PendingAnalyses.Clear();
         foreach (var item in filtered)
         {
-            item.PropertyChanged += (s, e) =>
-            {
-                if (e.PropertyName == nameof(AnalysisReviewItemDto.IsSelected))
-                {
-                    UpdateAreAllAnalysesSelectedState();
-                }
-            };
             PendingAnalyses.Add(item);
         }
 
@@ -233,11 +255,14 @@ public partial class AnalysisReviewViewModel : ObservableObject
         }
     }
 
-    private async Task LoadDetailsForAnalysisAsync(int analysisId)
+    private async Task LoadDetailsForAnalysisAsync(int analysisId, System.Threading.CancellationToken ct = default)
     {
         try
         {
             var analysis = await _reviewService.GetAnalysisWithDetailsAsync(analysisId);
+            if (ct.IsCancellationRequested || SelectedAnalysis?.AnalysisId != analysisId)
+                return;
+
             SelectedChannels.Clear();
 
             if (analysis?.ChannelResults != null)
@@ -247,6 +272,9 @@ public partial class AnalysisReviewViewModel : ObservableObject
                     SelectedChannels.Add(ch);
                 }
             }
+        }
+        catch (OperationCanceledException)
+        {
         }
         catch (Exception ex)
         {

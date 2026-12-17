@@ -53,12 +53,19 @@ public partial class ConsolidatedReportsViewModel : ObservableObject
         _ = LoadReportsAsync();
     }
 
+    private System.Threading.CancellationTokenSource? _reportDetailsCts;
+
     partial void OnSelectedReportChanged(ConsolidatedReportViewModel? value)
     {
+        _reportDetailsCts?.Cancel();
+        _reportDetailsCts?.Dispose();
+        _reportDetailsCts = null;
+
         HasSelectedReport = value != null;
         if (value != null)
         {
-            _ = LoadReportDetailsAsync(value.ReportId);
+            _reportDetailsCts = new System.Threading.CancellationTokenSource();
+            _ = LoadReportDetailsAsync(value.ReportId, _reportDetailsCts.Token);
         }
         else
         {
@@ -108,11 +115,14 @@ public partial class ConsolidatedReportsViewModel : ObservableObject
         }
     }
 
-    private async Task LoadReportDetailsAsync(int reportId)
+    private async Task LoadReportDetailsAsync(int reportId, System.Threading.CancellationToken ct = default)
     {
         try
         {
             var report = await _reportService.GetConsolidatedReportWithDetailsAsync(reportId);
+            if (ct.IsCancellationRequested || SelectedReport?.ReportId != reportId)
+                return;
+
             StoresInReport.Clear();
             ChannelsInStore.Clear();
 
@@ -134,6 +144,9 @@ public partial class ConsolidatedReportsViewModel : ObservableObject
                     SelectedStore = StoresInReport[0];
                 }
             }
+        }
+        catch (OperationCanceledException)
+        {
         }
         catch (Exception ex)
         {

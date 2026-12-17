@@ -63,9 +63,21 @@
                   CanUserAddRows="False"
                   SelectionMode="Single">
             <DataGrid.Columns>
-                <DataGridTextColumn Header="CH" Binding="{Binding ChannelNumber}" Width="50" />
-                <DataGridTextColumn Header="Nombre de Cámara" Binding="{Binding ChannelName}" Width="200" />
-                <DataGridTextColumn Header="Primer Clip" Binding="{Binding FirstClipDate, StringFormat='dd/MM/yyyy'}" Width="120" />
+                <DataGridTextColumn Header="CH" Binding="{Binding ChannelNumber}" Width="50" IsReadOnly="True" />
+                <DataGridTextColumn Header="Nombre de Cámara" Binding="{Binding ChannelName, UpdateSourceTrigger=LostFocus}" Width="190" />
+                <DataGridTemplateColumn Header="Primer Clip" Width="135" SortMemberPath="FirstClipDate">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding FirstClipDate, StringFormat='dd/MM/yyyy', TargetNullValue='-'}" VerticalAlignment="Center" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                    <DataGridTemplateColumn.CellEditingTemplate>
+                        <DataTemplate>
+                            <DatePicker SelectedDate="{Binding FirstClipDate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellEditingTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="Días Retención" Binding="{Binding RetentionDays, UpdateSourceTrigger=LostFocus}" Width="110" />
                 <!-- Columna Grabando con Selección Masiva en 1 clic en Header -->
                 <DataGridTemplateColumn Width="45" CanUserResize="False"
                                         SortMemberPath="HasRecording"

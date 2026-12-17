@@ -112,7 +112,7 @@
                            Margin="0,0,8,0" />
 
                 <TextBox Grid.Column="1"
-                         Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                         Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=200}"
                          Padding="8,5"
                          VerticalContentAlignment="Center"
                          ToolTip="Buscar por ID, nombre de tienda, grupo o dirección IP" />

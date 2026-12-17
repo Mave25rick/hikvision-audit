@@ -2,7 +2,8 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="{Binding WindowTitle}"
-        Width="500" Height="520"
+        Width="500" MinHeight="480"
+        SizeToContent="Height"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
         ShowInTaskbar="False"
@@ -85,7 +86,7 @@
 
             <!-- Puerto -->
             <TextBlock Grid.Row="5" Grid.Column="0" Text="Puerto HTTP/SDK:" VerticalAlignment="Center" FontWeight="SemiBold" />
-            <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding Port, UpdateSourceTrigger=PropertyChanged}" />
+            <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding Port, UpdateSourceTrigger=LostFocus}" />
 
             <!-- Protocolo -->
             <TextBlock Grid.Row="6" Grid.Column="0" Text="Protocolo:" VerticalAlignment="Center" FontWeight="SemiBold" />
@@ -97,7 +98,7 @@
 
             <!-- Contraseña -->
             <TextBlock Grid.Row="8" Grid.Column="0" Text="Contraseña NVR:" VerticalAlignment="Center" FontWeight="SemiBold" />
-            <TextBox Grid.Row="8" Grid.Column="1" Text="{Binding Password, UpdateSourceTrigger=PropertyChanged}" />
+            <PasswordBox x:Name="StorePasswordBox" Grid.Row="8" Grid.Column="1" PasswordChanged="OnPasswordChanged" />
 
             <!-- Habilitada -->
             <TextBlock Grid.Row="9" Grid.Column="0" Text="Estado Activo:" VerticalAlignment="Center" FontWeight="SemiBold" />

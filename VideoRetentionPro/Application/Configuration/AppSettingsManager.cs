@@ -239,9 +239,17 @@ public class AppSettingsManager
                 };
 
                 var json = JsonSerializer.Serialize(config, options);
-                File.WriteAllText(_configFilePath, json);
+                var configDir = Path.GetDirectoryName(_configFilePath);
+                if (!string.IsNullOrWhiteSpace(configDir))
+                {
+                    Directory.CreateDirectory(configDir);
+                }
+                var tempConfigPath = _configFilePath + ".tmp";
+                File.WriteAllText(tempConfigPath, json);
+                File.Move(tempConfigPath, _configFilePath, overwrite: true);
 
-                // Sincronizar en el proyecto raíz si estamos en desarrollo (evita perder cambios al recompilar)
+#if DEBUG
+                // Sincronizar en el proyecto raíz únicamente en compilaciones de desarrollo
                 try
                 {
                     var devCandidates = new[]
@@ -255,7 +263,9 @@ public class AppSettingsManager
                     {
                         if (File.Exists(devPath) && !string.Equals(devPath, _configFilePath, StringComparison.OrdinalIgnoreCase))
                         {
-                            File.WriteAllText(devPath, json);
+                            var devTemp = devPath + ".tmp";
+                            File.WriteAllText(devTemp, json);
+                            File.Move(devTemp, devPath, overwrite: true);
                             _logger.LogDebug("Archivo de configuración de proyecto sincronizado en: {DevPath}", devPath);
                             break;
                         }
@@ -265,6 +275,7 @@ public class AppSettingsManager
                 {
                     // No interrumpir si no se puede sincronizar en desarrollo
                 }
+#endif
 
                 _logger.LogInformation("Configuración guardada exitosamente en '{ConfigFile}'", _configFilePath);
                 
