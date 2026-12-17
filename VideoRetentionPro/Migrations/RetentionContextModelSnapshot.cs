@@ -17,7 +17,7 @@ namespace VideoRetentionPro.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.0")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -101,6 +101,8 @@ namespace VideoRetentionPro.Migrations
 
                     b.HasIndex("ValidationStatus");
 
+                    b.HasIndex("ValidationStatus", "ConsolidatedReportId", "StartTime");
+
                     b.ToTable("AnalysisRuns");
                 });
 
@@ -159,8 +161,6 @@ namespace VideoRetentionPro.Migrations
                         .HasColumnType("nvarchar(450)");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("StoreId");
 
                     b.HasIndex("StoreId", "ChannelNumber");
 
@@ -333,8 +333,6 @@ namespace VideoRetentionPro.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("StoreId");
-
                     b.HasIndex("StoreId", "SlotId");
 
                     b.ToTable("DiskInventory");
@@ -393,8 +391,6 @@ namespace VideoRetentionPro.Migrations
                         .HasColumnType("nvarchar(450)");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("StoreId");
 
                     b.HasIndex("StoreId", "SerialNumber");
 
@@ -469,9 +465,8 @@ namespace VideoRetentionPro.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("StoreId");
-
-                    b.HasIndex("StoreId", "UserName");
+                    b.HasIndex("StoreId", "UserName")
+                        .IsUnique();
 
                     b.ToTable("NvrUserAccounts");
                 });
@@ -527,7 +522,7 @@ namespace VideoRetentionPro.Migrations
 
                     b.HasIndex("LoginTime");
 
-                    b.HasIndex("StoreId");
+                    b.HasIndex("CaptureSource", "LastHeartbeatAt");
 
                     b.HasIndex("StoreId", "UserName", "IsActive");
 
@@ -589,7 +584,7 @@ namespace VideoRetentionPro.Migrations
 
                     b.HasIndex("IsResolved");
 
-                    b.HasIndex("StoreId");
+                    b.HasIndex("StoreId", "IsResolved");
 
                     b.ToTable("SecurityAlerts");
                 });
